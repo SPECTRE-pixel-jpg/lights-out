@@ -4,7 +4,7 @@
 //   t/<id>/stand    Film: Minute, Serie: Zahl der gesehenen Folgen
 //   t/<id>/gesehen  "JJJJ-MM-TT" oder null
 //   t/<id>/note/<uid>  Bewertung in halben Sternen, 1 bis 10, oder null
-//   name/<uid>, tmdb, dienste, runde {id, ids, von, filter}, r/<runde>/<uid> "1011"
+//   name/<uid>, tmdb, dienste, abend {id, von, am}, runde {id, ids, von, filter, rest, vorher}, r/<runde>/<uid> "1011"
 
 export const wert = (z, k) => z[k]?.[0];
 
@@ -105,6 +105,53 @@ export function rundeVon(z, ich, andere) {
   const r = wert(z, "runde");
   if (!r) return null;
   const meine = wert(z, `r/${r.id}/${ich}`) || "", ihre = (andere && wert(z, `r/${r.id}/${andere}`)) || "";
-  const n = r.ids.length;
-  return { ...r, n, meine, ihre, ichFertig: meine.length >= n, alleFertig: meine.length >= n && ihre.length >= n, treffer: r.ids.filter((_, i) => meine[i] === "1" && ihre[i] === "1") };
+  const n = r.ids.length, treffer = r.ids.filter((_, i) => meine[i] === "1" && ihre[i] === "1");
+  return { ...r, n, meine, ihre, ichFertig: meine.length >= n, alleFertig: meine.length >= n && ihre.length >= n, treffer, alleTreffer: [...(r.vorher || []), ...treffer] };
+}
+
+// Kurze Runden: zehn Titel, ein kleiner Rest kommt gleich mit
+export function teile(l) { const n = l.length <= 13 ? l.length : 10; return { ids: l.slice(0, n), rest: l.slice(n) }; }
+export const restVon = (z, r) => { const da = new Set(offene(z).map((t) => t.id)); return (r?.rest || []).filter((i) => da.has(i)); };
+const pruefzahl = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h; };
+const streu = (h) => () => { h = (h + 0x6D2B79F5) >>> 0; let t = Math.imul(h ^ (h >>> 15), h | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// Nächste Runde nach den Treffern: der Rest oder alles von vorne. Beide Handys kommen auf dieselbe Runde, auch wenn beide tippen
+export function naechste(z, ich, andere, vorne) {
+  const r = rundeVon(z, ich, andere);
+  if (!r?.alleFertig) return null;
+  const [stamm, zahl] = r.id.split("-"), nr = (parseInt(zahl, 10) || 1) + 1, filter = r.filter || {};
+  const l = vorne ? mische(filtere(offene(z), filter).map((t) => t.id).sort(), streu(pruefzahl(stamm + nr))) : restVon(z, r);
+  if (!l.length) return null;
+  const { ids, rest } = teile(l);
+  return { id: `${stamm}-${nr}${vorne ? "v" : "w"}${pruefzahl(ids.join()).toString(36)}`, ids, rest, filter, vorher: vorne ? [] : r.alleTreffer, von: ich };
+}
+
+// Der für heute Abend gewählte Titel, bis er gesehen oder entfernt ist
+export function abendVon(z) {
+  const t = titelVon(z, wert(z, "abend")?.id);
+  return t?.an && !t.gesehen ? t : null;
+}
+
+// Sicherungsdatei: Titel, Stände, Noten, Namen und Dienste, aber kein TMDB-Schlüssel und kein Code
+export const sicherung = (z) => ({ app: "lights-out", v: 1, z: Object.fromEntries(Object.entries(z).filter(([k]) => /^(t|name)\/|^dienste$/.test(k))) });
+const ganz = (n) => Number.isInteger(n) && n >= 0 ? n : null;
+const PRUEFE = {
+  info: (w, id) => typeof w?.titel === "string" && w.titel && ["film", "serie"].includes(w.art) ? { id, art: w.art, titel: w.titel.slice(0, 200), jahr: ganz(w.jahr), poster: typeof w.poster === "string" && /^(\/|https:\/\/)/.test(w.poster) ? w.poster : null, min: ganz(w.min), ...(Array.isArray(w.staffeln) && { staffeln: w.staffeln.filter((s) => ganz(s?.nr) !== null && ganz(s?.n) !== null).map((s) => ({ nr: s.nr, n: s.n })) }) } : undefined,
+  drin: (w) => w && typeof w === "object" ? { an: !!w.an, von: /^\w+$/.test(w.von) ? w.von : null, seit: ganz(w.seit) || 0 } : undefined,
+  stand: (w) => ganz(w) ?? undefined,
+  gesehen: (w) => w === null || /^\d{4}-\d\d-\d\d$/.test(w) ? w : undefined,
+  note: (w) => w === null || (ganz(w) >= 1 && w <= 10) ? w : undefined
+};
+// Liest eine Sicherungsdatei und übernimmt nur, was gültig ist; null, wenn es keine ist
+export function liesSicherung(text, jetzt = Date.now()) {
+  let d;
+  try { d = JSON.parse(text); } catch { return null; }
+  if (d?.app !== "lights-out" || typeof d.z !== "object" || !d.z) return null;
+  const neu = {};
+  for (const [k, e] of Object.entries(d.z)) {
+    if (!gueltig(e)) continue;
+    const m = k.match(/^t\/((?:movie|tv|tvm|hand)-\w+)\/(?:(info|drin|stand|gesehen)|(note)\/\w+)$/);
+    const w = m ? PRUEFE[m[2] || m[3]](e[0], m[1]) : /^name\/\w+$/.test(k) && typeof e[0] === "string" ? e[0].slice(0, 20) : k === "dienste" && Array.isArray(e[0]) ? e[0].filter((n) => ganz(n) !== null) : undefined;
+    if (w !== undefined) neu[k] = [w, Math.min(e[1], jetzt)];
+  }
+  return neu;
 }

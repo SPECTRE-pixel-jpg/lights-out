@@ -28,6 +28,7 @@ const ZEICHEN = {
   heute: '<path d="M4 8.200A1.700 1.700 0 0 1 5.700 6.500h12.600A1.700 1.700 0 0 1 20 8.200v1.700a2.100 2.100 0 0 0 0 4.200v1.700a1.700 1.700 0 0 1-1.700 1.700H5.700A1.700 1.700 0 0 1 4 15.800v-1.700a2.100 2.100 0 0 0 0-4.200z"/><path d="M14.500 9.700v.1M14.500 12v.1M14.500 14.300v.1"/>',
   liste: '<rect x="4" y="4.500" width="7" height="10" rx="1.800"/><rect x="13.500" y="4.500" width="6.500" height="6" rx="1.800"/><rect x="13.500" y="13" width="6.500" height="6.500" rx="1.800"/><path d="M4.500 19h6"/>',
   gesehen: '<path d="M3 12s3.300-6 9-6 9 6 9 6-3.300 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.700"/>',
+  mond: '<path d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', links: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', ok: '<path d="M5 12.600l4.600 4.600L19 7.500"/>', lupe: '<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'
 };
 const zeichen = (n) => `<svg class="z" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[n]}</svg>`;
@@ -77,16 +78,15 @@ const SEITEN = {
     return `<div class="seite einrichten ${s === "name" ? "an" : ""}">${KEGEL}${teile[s]()}</div>`;
   },
   heute() {
-    const l = D.offene(z()), w = l.length ? l : D.geschaute(z()), r = D.rundeVon(z(), A.ich(), A.andere());
+    const l = D.offene(z()), w = l.length ? l : D.geschaute(z()), r = D.rundeVon(z(), A.ich(), A.andere()), abend = D.abendVon(z());
     const wand = w.length ? Array.from({ length: 24 }, (_, i) => w[(i + Math.floor(i / 4) * 2) % w.length]) : [];
     const nimm = (...i) => w.length ? i.map((k) => plakat(w[k % w.length], 185)).join("") : "";
     const offen = r && !r.ichFertig && r.meine.length + r.ihre.length > 0;
-    const spiel = offen && r.ihre.length ? `<span class="wartet">${esc(name(A.andere()))} wischt schon</span>` : r?.alleFertig && S.gezeigt !== r.id ? `<span class="wartet">${mehrzahl(r.treffer.length, "Treffer", "Treffer")}</span>` : `<span class="leise">${offen ? "Weiter wischen" : "Zu zweit"}</span>`;
+    const spiel = offen && r.ihre.length ? `<span class="wartet">${esc(name(A.andere()))} wischt schon</span>` : r?.alleFertig && S.gezeigt !== r.id ? `<span class="wartet">${mehrzahl(r.alleTreffer.length, "Treffer", "Treffer")}</span>` : `<span class="leise">${offen ? "Weiter wischen" : "Zu zweit"}</span>`;
     return `<div class="seite start">${wand.length ? `<div class="wand" aria-hidden="true">${wand.map((t) => plakat(t, 342)).join("")}</div><div class="dunkel"></div>` : KEGEL}
     <button class="wir glas" data-tu="blatt" data-b="wir" aria-label="Wir zwei und Einstellungen"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i>${A.andere() ? `<i>${esc([...name(A.andere())][0]?.toUpperCase())}</i>` : `<i class="leer">+</i>`}</button>
-    <div class="karten auf"><button class="glas" data-tu="wischen" style="--i:0"><span class="t">Tinder</span>${spiel}<span class="mini faecher">${nimm(0, 1)}</span></button>
-    <button class="glas" data-tu="zufall" style="--i:1"><span class="t">Zufall</span><span class="leise">${l.length ? `Einer aus ${l.length}` : "Noch leer"}</span><span class="mini rolle">${nimm(2, 3, 4, 5)}</span></button>
-    <button class="glas" data-tu="tab" data-s="liste" style="--i:2"><span class="t">Stöbern</span><span class="leise">Eure Liste</span><span class="mini reihe">${nimm(6, 7, 8)}</span></button></div></div>`;
+    <div class="karten auf ${abend ? "" : "weit"}">${abend ? `<div class="glas abend" style="--i:0"><button data-tu="film" data-id="${abend.id}">${plakat(abend, 342)}<span><span class="wann">Heute Abend</span><span class="t">${esc(abend.titel)}</span><span class="leise zahl">${wieWeit(abend)}</span></span></button><button class="rund" data-tu="abendweg" aria-label="${esc(abend.titel)} von Heute Abend nehmen">${zeichen("x")}</button></div>` : ""}<button class="glas" data-tu="wischen" style="--i:0"><span class="t">Tinder</span>${spiel}<span class="mini faecher">${nimm(0, 1)}</span></button>
+    <button class="glas" data-tu="zufall" style="--i:1"><span class="t">Zufall</span><span class="leise">${l.length ? `Einer aus ${l.length}` : "Noch leer"}</span><span class="mini rolle">${nimm(2, 3, 4, 5)}</span></button></div></div>`;
   },
   liste() {
     const alle = D.offene(z()), l = auswahl(), an = l.filter((t) => t.stand > 0), rest = l.filter((t) => !t.stand);
@@ -101,7 +101,7 @@ const SEITEN = {
     return `<div class="seite auf"><div class="titelzeile"><h1 class="t">Gesehen</h1>${l.length ? `<span class="leise zahl">${l.length}</span>` : ""}</div>${l.length ? `<div class="reiter" style="--i:1;--r:${stat ? 1 : 0}">${[["verlauf", "Verlauf"], ["statistik", "Statistik"]].map(([k, n]) => `<button data-tu="reiter" data-w="${k}" aria-pressed="${stat === (k === "statistik")}">${n}</button>`).join("")}</div>` : ""}${stat ? statistikTeil() : l.length ? l.map((t, i) => {
       const note = D.schnitt(z(), t.id, A.ich(), A.andere());
       const m = datum(t.gesehen, { month: "long", year: "numeric" });
-      return (m !== monat ? `<h2 class="monat" style="--i:${Math.min(i, 8)}">${monat = m}</h2>` : "") + `<button class="tag" data-tu="film" data-id="${t.id}" style="--i:${Math.min(i + 1, 9)}">${plakat(t, 185)}<span><span class="t">${esc(t.titel)}</span><span class="leise">${datum(t.gesehen, { weekday: "short", day: "numeric", month: "short" })}</span></span>${note ? `<span class="note zahl"><i class="stern"></i>${punkte(note)}</span>` : ""}</button>`;
+      return (m !== monat ? `<h2 class="monat" style="--i:${Math.min(i, 8)}">${monat = m}</h2>` : "") + `<div class="tag" style="--i:${Math.min(i + 1, 9)}"><button data-tu="film" data-id="${t.id}">${plakat(t, 185)}<span><span class="t">${esc(t.titel)}</span><span class="leise">${datum(t.gesehen, { weekday: "short", day: "numeric", month: "short" })}</span></span>${note && meineNote(t.id) ? `<span class="note zahl"><i class="stern"></i>${punkte(note)}</span>` : ""}</button>${meineNote(t.id) ? "" : `<button class="fehlt" data-tu="bewerten" data-id="${t.id}" aria-label="${esc(t.titel)} bewerten">Bewerten</button>`}</div>`;
     }).join("") : `<div class="leer">${KEGEL_KLEIN}<h2 class="t">Noch nichts gesehen</h2></div>`}</div>`;
   },
   film() {
@@ -123,10 +123,10 @@ const SEITEN = {
     const er = esc(name(A.andere())) || "Zu zweit";
     if (r.alleFertig) {
       S.gezeigt = r.id;
-      const t = r.treffer.map((id) => D.titelVon(z(), id)).filter(Boolean), k = t.length, viele = k > 5;
+      const t = r.alleTreffer.map((id) => D.titelVon(z(), id)).filter((x) => x?.an), k = t.length, viele = k > 5, rest = D.restVon(z(), r).length;
       return `<div class="seite spiel">${k ? `<div class="licht">${plakat(t[k - 1], 185)}</div>` : ""}<div class="treffer"><h1 class="t riesig">${k ? mehrzahl(k, "Treffer", "Treffer") : "Kein Treffer"}</h1>
       <div class="hand ${viele ? "viele" : ""}">${t.map((x, i) => { const o = i - (k - 1) / 2; return `<button data-tu="film" data-id="${x.id}" style="--w:${o * 9}deg;--x:${o * 40}px;--y:${Math.abs(o) * 13}px;--i:${i}">${plakat(x, 342)}</button>`; }).join("") || `<div class="leer">${KEGEL_KLEIN}</div>`}</div>
-      <div><button class="gross" data-tu="zurueck">Fertig</button><button class="gross still" data-tu="blatt" data-b="runde">Neue Runde</button></div></div></div><div class="fest links">${zu}</div>`;
+      <div>${rest ? `<button class="gross" data-tu="weiter">Weiter wischen, noch ${rest}</button><button class="gross still" data-tu="vorne">Von vorne</button>` : '<button class="gross" data-tu="vorne">Von vorne</button><button class="gross still" data-tu="zurueck">Fertig</button>'}</div></div></div><div class="fest links">${zu}</div>`;
     }
     const balken = `<div class="fortschritt"><span>${esc(name(A.ich()))}<span class="balken"><i id="ichbalken" style="width:${r.meine.length / r.n * 100}%"></i></span></span><span>${er}<span class="balken"><i id="ihrbalken" style="width:${r.ihre.length / r.n * 100}%"></i></span></span></div>`;
     if (r.ichFertig) return `<div class="seite spiel"><div class="licht atmet">${plakat(D.titelVon(z(), r.ids.at(-1)), 185)}</div><div class="oben">${zu}${balken}</div><div class="warten auf">${KEGEL_KLEIN}<h1 class="t" style="text-align:center">Warten auf ${er}</h1></div></div>`;
@@ -148,13 +148,14 @@ function statistikTeil() {
   <div class="tafel" style="--i:4"><h2>Im Schnitt</h2>${zeile(A.ich(), s.ich)}${A.andere() ? zeile(A.andere(), s.andere) : ""}</div>
   ${s.beste.length ? `<div style="--i:5"><h2 class="monat">Am besten bewertet</h2><div class="beste">${s.beste.map((t) => `<button data-tu="film" data-id="${t.id}">${plakat(t, 342)}<span class="note zahl"><i class="stern"></i>${punkte(t.note)}</span></button>`).join("")}</div></div>` : ""}`;
 }
-const filmTeil = (t) => `<div class="schieber" style="--i:3"><div class="zeile"><span>Aufgehört bei</span><span class="leise zahl">${t.min ? uhr(t.min) : ""}</span></div><output class="zahl">${uhr(t.stand)}</output><input type="range" id="stelle" min="0" max="${t.min || 240}" value="${t.stand}" style="--p:${t.stand / (t.min || 240) * 100}%" aria-label="Aufgehört bei Minute"></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Gesehen</button>`;
+const filmTeil = (t) => `<div class="schieber" style="--i:3"><div class="zeile"><span>Aufgehört bei</span><span class="leise zahl">${t.min ? uhr(t.min) : ""}</span></div><output class="zahl">${uhr(t.stand)}</output><input type="range" id="stelle" min="0" max="${t.min || 240}" value="${t.stand}" style="--p:${t.stand / (t.min || 240) * 100}%" aria-label="Aufgehört bei Minute"></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Gesehen</button>${abendKnopf(t)}`;
+const abendKnopf = (t) => { const an = D.abendVon(z())?.id === t.id; return `<button class="gross still abendknopf ${an ? "an" : ""}" data-tu="abend" aria-pressed="${an}" style="--i:4">${zeichen(an ? "ok" : "mond")}Heute Abend</button>`; };
 function serienTeil(t) {
   const n = D.naechsteFolge(t);
-  if (!t.staffeln?.length) return `<div class="zaehler" style="--i:3"><output class="zahl">Folge ${t.stand}</output><div><button class="rund" data-tu="folgen" data-n="${Math.max(0, t.stand - 1)}" aria-label="Eine Folge zurück">${zeichen("minus")}</button><button class="rund" data-tu="folgen" data-n="${t.stand + 1}" aria-label="Eine Folge weiter">${zeichen("plus")}</button></div></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Ganz gesehen</button>`;
+  if (!t.staffeln?.length) return `<div class="zaehler" style="--i:3"><output class="zahl">Folge ${t.stand}</output><div><button class="rund" data-tu="folgen" data-n="${Math.max(0, t.stand - 1)}" aria-label="Eine Folge zurück">${zeichen("minus")}</button><button class="rund" data-tu="folgen" data-n="${t.stand + 1}" aria-label="Eine Folge weiter">${zeichen("plus")}</button></div></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Ganz gesehen</button>${abendKnopf(t)}`;
   const s = t.staffeln.find((x) => x.nr === S.staffel) || t.staffeln.find((x) => x.nr === n?.s) || t.staffeln.at(-1);
   const vor = D.davor(t, s.nr), namen = S.folgen.get(`${t.id}/${s.nr}`) || [];
-  return `<div style="--i:3;margin-top:24px">${n ? `<button class="gross" data-tu="folgen" data-n="${t.stand + 1}">${zeichen("ok")}S${n.s} F${n.f} gesehen</button>` : `<button class="gross" data-tu="gesehen">${zeichen("ok")}Ganz gesehen</button>`}</div>
+  return `<div style="--i:3;margin-top:24px">${n ? `<button class="gross" data-tu="folgen" data-n="${t.stand + 1}">${zeichen("ok")}S${n.s} F${n.f} gesehen</button>` : `<button class="gross" data-tu="gesehen">${zeichen("ok")}Ganz gesehen</button>`}${abendKnopf(t)}</div>
   ${t.staffeln.length > 1 ? `<div class="chips quer" style="--i:4">${t.staffeln.map((x) => `<button data-tu="staffel" data-nr="${x.nr}" class="${x.nr === s.nr ? "an" : ""}">Staffel ${x.nr}</button>`).join("")}</div>` : ""}
   <div class="folgen" style="--i:5">${Array.from({ length: s.n }, (_, i) => { const nr = vor + i + 1, da = nr <= t.stand; return `<button data-tu="folgen" data-n="${da ? nr - 1 : nr}" class="${da ? "da" : ""} ${nr === t.stand && S.frisch ? "frisch" : ""}" aria-pressed="${da}"><b class="zahl">${i + 1}</b><span>${esc(namen[i] || `Folge ${i + 1}`)}</span><i class="haken">${zeichen("ok")}</i></button>`; }).join("")}</div>`;
 }
@@ -403,6 +404,7 @@ function ersetze(alt, info) {
     s(`t/${alt}/drin`, { ...drin, an: false });
     if (da?.an) return;
     s(`t/${info.id}/info`, info); s(`t/${info.id}/drin`, drin); s(`t/${info.id}/stand`, t.stand); s(`t/${info.id}/gesehen`, t.gesehen);
+    const abend = D.wert(z(), "abend"); if (abend?.id === alt) s("abend", { ...abend, id: info.id });
     for (const k of Object.keys(z()).filter((x) => x.startsWith(`t/${alt}/note/`))) s(k.replace(alt, info.id), D.wert(z(), k));
   });
   T.einzelheiten(info.id, info).then((d) => { S.details.set(info.id, d); A.aendere((s) => s(`t/${info.id}/info`, d.info)); neuZeichnen(); }).catch(() => {});
@@ -415,6 +417,38 @@ async function fuelleNach() {
   }
 }
 
+// ---------- Heute Abend ----------
+const setzeAbend = (id) => A.aendere((s) => s("abend", id && { id, von: A.ich(), am: heuteTag() }));
+
+// ---------- Sicherung ----------
+const GESICHERT = "lightsout-gesichert";
+async function sichere() {
+  const datei = new File([JSON.stringify(D.sicherung(z()))], `lights-out-${heuteTag()}.json`, { type: "application/json" });
+  if (navigator.canShare?.({ files: [datei] })) {
+    try { await navigator.share({ files: [datei] }); } catch (e) { if (e.name === "AbortError") return; ladeHerunter(datei); }
+  } else ladeHerunter(datei);
+  localStorage.setItem(GESICHERT, heuteTag());
+  if (S.blatt === "wir") { const o = blatt.scrollTop; blatt.innerHTML = BLAETTER.wir(); blatt.scrollTop = o; if (T.bereit()) zeigeDienste(); }
+}
+function ladeHerunter(datei) {
+  const a = document.createElement("a"), u = URL.createObjectURL(datei);
+  a.href = u; a.download = datei.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}
+// Fügt eine Sicherung hinzu; bei jeder Angabe gewinnt wie sonst die neuere
+function spieleEin() {
+  const i = S.datei = document.createElement("input");
+  i.type = "file"; i.accept = ".json,application/json";
+  i.onchange = async () => {
+    const neu = i.files[0] && D.liesSicherung(await i.files[0].text().catch(() => ""));
+    if (!neu) return melde("Das ist keine Sicherung von Lights Out");
+    const n = D.titelListe(neu).length;
+    A.aendere((s, zz) => { Object.assign(zz, D.fuehreZusammen(zz, neu)); });
+    schliesse(); neuZeichnen(); melde(`${mehrzahl(n, "Titel", "Titel")} eingespielt`);
+  };
+  i.click();
+}
+
 // ---------- Wischen ----------
 function wischStart() {
   if (!A.andere()) return oeffneBlatt("wir");
@@ -423,10 +457,15 @@ function wischStart() {
   oeffneBlatt("runde");
 }
 function neueRunde() {
-  const ids = D.mische(auswahl().map((t) => t.id));
-  if (!ids.length) return;
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  A.aendere((s, zz) => { for (const k of Object.keys(zz)) if (k.startsWith("r/")) delete zz[k]; s("runde", { id, ids, von: A.ich() }); });
+  const { ids, rest } = D.teile(D.mische(auswahl().map((t) => t.id)));
+  if (ids.length) spiele({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ids, rest, filter: S.filter, vorher: [], von: A.ich() });
+}
+function spieleWeiter(vorne) {
+  const n = D.naechste(z(), A.ich(), A.andere(), vorne);
+  if (n) spiele(n); else if (!S.blatt) oeffneBlatt("runde");
+}
+function spiele(runde) {
+  A.aendere((s, zz) => { for (const k of Object.keys(zz)) if (k.startsWith("r/")) delete zz[k]; s("runde", runde); });
   schliesse();
   S.seite === "wischen" ? zeichne() : tief("wischen");
   plane();
@@ -490,16 +529,17 @@ const kopf = (t) => `<div class="titelzeile"><h2 class="t">${t}</h2><button clas
 const BLAETTER = {
   bewerten: () => { const { t, n } = S.urteil; return `${kopf("Wie war’s?")}<div class="bewertet">${plakat(t, 185)}<span class="t">${esc(t.titel)}</span></div><output class="zahl">${n ? punkte(n) : "–"}</output><div class="sterne wahl" id="sterne" role="slider" tabindex="0" aria-label="Deine Bewertung" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${n}" aria-valuetext="${punkte(n)} von 5 Sternen" style="--v:${n * 10}%"></div><button class="gross" data-tu="note" ${n ? "" : "disabled"}>Speichern</button>`; },
   neu: () => `<div class="such"><label class="feld">${zeichen("lupe")}<input id="suche" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Film oder Serie" aria-label="Film oder Serie suchen"></label><button class="rund" data-tu="zu" aria-label="Schließen">${zeichen("x")}</button></div><div id="funde"></div>`,
-  runde: () => { const n = auswahl().length; return `${kopf("Neue Runde")}${chips()}<button class="gross" data-tu="runde" ${n ? "" : "disabled"}>${n ? `Mit ${mehrzahl(n, "Titel", "Titeln")} starten` : "Kein Titel passt"}</button>`; },
+  runde: () => { const l = auswahl(), n = l.length, k = D.teile(l).ids.length, r = D.rundeVon(z(), A.ich(), A.andere()), rest = r?.alleFertig ? D.restVon(z(), r).length : 0; return `${kopf("Neue Runde")}${chips()}<button class="gross" data-tu="runde" ${n ? "" : "disabled"}>${n > k ? `Mit ${k} von ${n} starten` : n ? `Mit ${mehrzahl(n, "Titel", "Titeln")} starten` : "Kein Titel passt"}</button>${rest ? `<button class="gross still" data-tu="weiter">Letzte Runde weiter, noch ${rest}</button>` : ""}`; },
   wir: () => `${kopf("Wir zwei")}<div style="margin-top:14px"><div class="person"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i><span>${esc(name(A.ich()))}</span></div>${A.andere() ? `<div class="person"><i>${esc([...name(A.andere())][0]?.toUpperCase())}</i><span>${esc(name(A.andere()))}</span><button data-tu="platz">Platz freigeben</button></div>` : ""}</div>
     ${A.andere() ? "" : codeTeil()}
     ${farbTeil()}
     <h3>Eure Streamingdienste</h3><div id="dienste" class="dienste">${T.bereit() ? "" : '<span class="leise">Braucht den TMDB-Schlüssel</span>'}</div>
-    <h3>TMDB-Schlüssel (für Streamingdienste)</h3><label class="feld"><input id="tmdb" type="password" autocomplete="off" placeholder="${T.bereit() ? "Eingetragen" : "Einfügen"}" aria-label="TMDB-Schlüssel"></label><p class="fehler" style="color:var(--leise)"></p>
+    <h3>Sicherung</h3><div class="nebeneinander"><button class="gross still" data-tu="sichern">Sichern</button><button class="gross still" data-tu="einspielen">Einspielen</button></div>${localStorage.getItem(GESICHERT) ? `<p class="hinweis">Zuletzt gesichert am ${datum(localStorage.getItem(GESICHERT), { day: "numeric", month: "long" })}</p>` : ""}
+    ${T.bereit() && !S.tmdbAuf ? '<div class="person tmdb"><span>TMDB-Schlüssel</span><span class="leise">Eingetragen</span><button data-tu="tmdbauf">Ändern</button></div>' : '<h3>TMDB-Schlüssel (für Streamingdienste)</h3><label class="feld"><input id="tmdb" type="password" autocomplete="off" placeholder="Einfügen" aria-label="TMDB-Schlüssel"></label><p class="fehler" style="color:var(--leise)"></p>'}
     <div class="quellen">Lights Out ${VERSION}. This product uses the TMDB API but is not endorsed or certified by TMDB. Streamingangaben von JustWatch. Ohne Schlüssel kommen Filme aus Wikidata und Wikipedia und Serien von TVmaze (CC BY-SA).</div>`
 };
 function oeffneBlatt(b) {
-  S.blatt = b; S.fokus = document.activeElement;
+  S.blatt = b; S.fokus = document.activeElement; S.tmdbAuf = false;
   meldung.classList.remove("an");   // ein alter Hinweis läge sonst über dem Blatt und finge Berührungen ab
   blatt.innerHTML = BLAETTER[b]();
   blatt.classList.toggle("hoch", b === "neu"); blatt.classList.add("offen"); blatt.inert = false; blatt.scrollTop = 0;
@@ -598,19 +638,27 @@ const TU = {
   folgen: (b) => { const n = Number(b.dataset.n); S.frisch = n > D.titelVon(z(), S.film).stand; if (b.classList.contains("gross")) S.staffel = null; A.aendere((s) => s(`t/${S.film}/stand`, n)); zeichne(true); S.frisch = false; },
   gesehen: () => {
     const id = S.film, t = D.titelVon(z(), id);
-    A.aendere((s) => s(`t/${id}/gesehen`, heuteTag()));
+    const abend = D.wert(z(), "abend"), war = abend?.id === id;
+    A.aendere((s) => { s(`t/${id}/gesehen`, heuteTag()); if (war) s("abend", null); });
     zeichne(true);
-    bewerte(id, () => melde(`${t.titel} ist bei Gesehen`, "Rückgängig", () => { A.aendere((s) => s(`t/${id}/gesehen`, null)); neuZeichnen(); }));
+    bewerte(id, () => melde(`${t.titel} ist bei Gesehen`, "Rückgängig", () => { A.aendere((s) => { s(`t/${id}/gesehen`, null); if (war) s("abend", abend); }); neuZeichnen(); }));
   },
-  bewerten: () => bewerte(S.film),
+  bewerten: (b) => bewerte(b.dataset.id || S.film),
   note: () => { const { t, n } = S.urteil; A.aendere((s) => s(`t/${t.id}/note/${A.ich()}`, n || null)); schliesse(); },
   reiter: (b) => { S.reiter = b.dataset.w; zeichne(true); $(".seite", seite).scrollTop = 0; $(".reiter", seite).style.setProperty("--r", S.reiter === "statistik" ? 1 : 0); $(".saeulen", seite)?.classList.add("waechst"); },
   zurueckliste: () => { A.aendere((s) => { s(`t/${S.film}/gesehen`, null); s(`t/${S.film}/stand`, 0); }); zeichne(true); },
   entfernen: (b) => { entferne(b.dataset.id); history.back(); },
   urteil: (b) => urteile(b.dataset.w === "1"),
   runde: neueRunde,
+  weiter: () => spieleWeiter(false),
+  vorne: () => spieleWeiter(true),
+  abend: () => { const t = D.titelVon(z(), S.film), an = D.abendVon(z())?.id === t.id; setzeAbend(an ? null : t.id); zeichne(true); },
+  abendweg: () => { const alt = D.wert(z(), "abend"); A.aendere((s) => s("abend", null)); zeichne(true); melde("Von Heute genommen", "Rückgängig", () => { A.aendere((s) => s("abend", alt)); neuZeichnen(); }); },
+  tmdbauf: () => { S.tmdbAuf = true; blatt.innerHTML = BLAETTER.wir(); zeigeDienste(); $("#tmdb").focus(); },
+  sichern: sichere,
+  einspielen: spieleEin,
   drehen: drehe,
-  nimm: () => S.los && oeffne(S.los, null),
+  nimm: () => { if (!S.los) return; setzeAbend(S.los); oeffne(S.los, null); },
   fund: (b) => {
     const t = FUNDE.get(b.dataset.id), da = D.titelVon(z(), t.id);
     if (S.ersetze) { const alt = S.ersetze; ersetze(alt, t); S.ersetze = null; S.film = t.id; history.replaceState({ s: "film", film: t.id }, ""); schliesse(); ladeFilm(t.id); return; }
@@ -655,7 +703,7 @@ document.addEventListener("change", async (e) => {
   if (i.id === "gesehenam" && i.value) A.aendere((s) => s(`t/${S.film}/gesehen`, i.value > heuteTag() ? heuteTag() : i.value));
   if (i.id === "tmdb" && i.value.trim()) {
     const w = i.value.trim(), ort = $(".fehler", blatt); T.nutze(w); ort.textContent = "Prüfe …";
-    try { await T.pruefe(); A.aendere((s) => s("tmdb", w)); S.details.clear(); if (S.blatt === "wir") { blatt.innerHTML = BLAETTER.wir(); zeigeDienste(); } melde("Schlüssel gespeichert"); S.versucht.clear(); fuelleNach(); } catch (f) { T.nutze(D.wert(z(), "tmdb")); ort.textContent = f.art === "schluessel" ? "Dieser Schlüssel stimmt nicht." : "Keine Verbindung zu TMDB."; }
+    try { await T.pruefe(); A.aendere((s) => s("tmdb", w)); S.tmdbAuf = false; S.details.clear(); if (S.blatt === "wir") { blatt.innerHTML = BLAETTER.wir(); zeigeDienste(); } melde("Schlüssel gespeichert"); S.versucht.clear(); fuelleNach(); } catch (f) { T.nutze(D.wert(z(), "tmdb")); ort.textContent = f.art === "schluessel" ? "Dieser Schlüssel stimmt nicht." : "Keine Verbindung zu TMDB."; }
   }
 });
 

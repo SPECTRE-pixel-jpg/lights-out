@@ -63,3 +63,24 @@ test("Bewertungen: gültig, nach Handywechsel noch da, Statistik", () => {
   s("t/movie-1/note/b", null, Date.now() + 5); assert.equal(d.noteVon(z, "movie-1", "b", "a"), null);
   assert.equal(d.statistik({}, "a", undefined, "2026-01-02").note, null); assert.equal(d.statistik({}, "a", undefined, "2026-01-02").monate[0].monat, "2025-08");
 });
+
+test("Weiterspielen: beide Handys kommen auf dieselbe Runde, Treffer sammeln sich", () => {
+  const z = {}; for (let i = 1; i <= 25; i++) { d.setze(z, `t/movie-${i}/info`, { art: "film", titel: "F" + i }); d.setze(z, `t/movie-${i}/drin`, { an: true, seit: i }); }
+  const alle = d.offene(z).map((t) => t.id), { ids, rest } = d.teile(alle); assert.deepEqual([ids.length, rest.length, d.teile(alle.slice(0, 13)).ids.length], [10, 15, 13]);
+  const r = { id: "abc", ids, rest, filter: {}, vorher: [], von: "a" }; d.setze(z, "runde", r); d.setze(z, "r/abc/a", "1".repeat(10)); assert.equal(d.naechste(z, "a", "b", false), null);
+  d.setze(z, "r/abc/b", "1100000000"); d.setze(z, `t/${rest[0]}/gesehen`, "2026-12-23");
+  const x = d.naechste(z, "a", "b", false), y = d.naechste(z, "b", "a", false); assert.equal(x.id, y.id); assert.deepEqual(x.ids, rest.slice(1, 11)); assert.deepEqual(x.vorher, ids.slice(0, 2)); assert.equal(x.rest.length, 4);
+  const v = d.naechste(z, "a", "b", true), w = d.naechste(z, "b", "a", true); assert.deepEqual([v.id, v.ids], [w.id, w.ids]); assert.notEqual(v.id, x.id); assert.equal(v.ids.length + v.rest.length, 24); assert.deepEqual(v.vorher, []);
+  d.setze(z, "runde", x); d.setze(z, `r/${x.id}/a`, "1".repeat(10)); d.setze(z, `r/${x.id}/b`, "0000000001"); assert.deepEqual(d.rundeVon(z, "a", "b").alleTreffer, [ids[0], ids[1], x.ids[9]]);
+  assert.equal(d.fuehreZusammen(z, {})[`r/${x.id}/a`][0].length, 10); assert.match(d.naechste(z, "a", "b", false).id, /^abc-3w/);
+  const alt = { runde: [{ id: "x", ids: ["movie-1"] }, 1], "r/x/a": ["1", 1], "r/x/b": ["1", 1] }; assert.deepEqual(d.rundeVon(alt, "a", "b").alleTreffer, ["movie-1"]); assert.equal(d.naechste(alt, "a", "b", false), null);
+});
+test("Sicherung: ohne Schlüssel, prüft jede Angabe, Neueres gewinnt", () => {
+  const z = {}; d.setze(z, "t/movie-1/info", { id: "movie-1", art: "film", titel: "F", jahr: 1999, min: 90, poster: "/1.jpg" }, 100); d.setze(z, "t/movie-1/drin", { an: true, von: "a", seit: 5 }, 100); d.setze(z, "t/movie-1/note/a", 7, 100); d.setze(z, "t/movie-1/gesehen", "2026-12-01", 100);
+  d.setze(z, "name/a", "Anna", 100); d.setze(z, "tmdb", "geheim"); d.setze(z, "runde", { id: "r", ids: [] }); d.setze(z, "dienste", [8], 100);
+  const text = JSON.stringify(d.sicherung(z)); assert.ok(!/geheim|runde/.test(text)); const neu = d.liesSicherung(text); assert.equal(d.titelVon(neu, "movie-1").titel, "F"); assert.equal(neu["t/movie-1/note/a"][0], 7); assert.deepEqual(neu["name/a"], ["Anna", 100]);
+  assert.equal(d.liesSicherung("quatsch"), null); assert.equal(d.liesSicherung('{"app":"gymlog","z":{}}'), null);
+  const boese = d.liesSicherung(JSON.stringify({ app: "lights-out", v: 1, z: { "t/movie-2/info": [{ art: "film", titel: "X", jahr: "<b>", poster: "javascript:1", staffeln: [{ nr: "<i>", n: 1 }] }, 9e15], "t/movie-2/note/a": [99, 1], tmdb: ["x", 1], "t/quatsch/info": [{}, 1] } }), 1000);
+  assert.deepEqual(Object.keys(boese), ["t/movie-2/info"]); assert.deepEqual(boese["t/movie-2/info"], [{ id: "movie-2", art: "film", titel: "X", jahr: null, poster: null, min: null, staffeln: [] }, 1000]);
+  const jetzt = {}; d.setze(jetzt, "t/movie-1/drin", { an: false }, 200); assert.equal(d.titelVon(d.fuehreZusammen(jetzt, { ...neu }), "movie-1").an, false);
+});

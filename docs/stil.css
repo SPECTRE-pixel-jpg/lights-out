@@ -51,9 +51,12 @@ svg.z{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .wir i+i{margin-left:5px;background:var(--hell)}
 .wir i.leer{background:color-mix(in srgb,var(--tief) 80%,var(--hell));color:var(--hell)}
 .karten{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column}
-.karten>button{position:relative;height:calc(18dvh + 52px);width:100%;padding:clamp(20px,5dvh,46px) 26px 0;border-radius:38px 38px 0 0;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;transition:transform .5s var(--feder)}
-.karten>button+button{margin-top:-52px}
-.karten>button:last-child{height:calc(18dvh + 100px + var(--unten))}
+.karten>*{position:relative;height:calc(18dvh + 52px);width:100%;padding:clamp(20px,5dvh,46px) 26px 0;border-radius:38px 38px 0 0;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;transition:transform .5s var(--feder)}
+.karten>*+*{margin-top:-52px}
+.karten>:last-child{height:calc(18dvh + 100px + var(--unten))}
+.karten.weit>*{height:calc(22dvh + 52px);padding-top:clamp(24px,6.5dvh,58px)}
+.karten.weit>:last-child{height:calc(22dvh + 100px + var(--unten))}
+.karten.weit .mini{top:36px}
 .karten>button:active{transform:translateY(-12px)}
 .karten.auf>*{animation:hoch .75s var(--ruhe) backwards;animation-delay:calc(var(--i,0)*55ms)}
 @keyframes hoch{from{transform:translateY(90px)}}
@@ -67,9 +70,20 @@ svg.z{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .mini.rolle{overflow:hidden;width:72px;height:108px;border-radius:9px}
 .mini.rolle .rand{position:relative;margin-bottom:6px;box-shadow:none;animation:rolle 9s cubic-bezier(.7,0,.2,1) infinite}
 @keyframes rolle{0%,18%{transform:none}25%,43%{transform:translateY(-114px)}50%,68%{transform:translateY(-228px)}75%,93%{transform:translateY(-342px)}100%{transform:none}}
-.mini.reihe .rand{width:56px}
-.mini.reihe .rand:nth-child(1){right:74px}.mini.reihe .rand:nth-child(2){right:37px;top:8px}.mini.reihe .rand:nth-child(3){right:0;top:16px}
 @media(max-height:760px){.mini{transform:scale(.8);top:20px}.karten .t{--g:33px}}
+
+/* Heute Abend */
+.karten>.abend{padding:0}
+.abend>button:first-child{display:flex;align-items:center;gap:18px;width:100%;height:calc(18dvh);padding:0 74px 0 26px;--r:10px}
+.abend .rand{width:calc((18dvh - 34px)/1.5);flex:none;box-shadow:0 8px 20px #0007}
+.abend .rand+span{flex:1;min-width:0}
+.abend .wann{display:block;color:var(--akzent);font-weight:650;font-size:15px;margin-bottom:5px}
+.abend .t{--g:25px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:.1em}
+.abend .leise{display:block}
+.abend>.rund{position:absolute;right:16px;top:calc(9dvh - 22px);width:44px;height:44px;background:#ffffff1c}
+.abend>.rund svg{width:20px;height:20px}
+.abendknopf{margin-top:10px}
+.abendknopf.an{background:color-mix(in srgb,var(--akzent) 20%,transparent);color:var(--akzent)}
 
 /* Leiste */
 #leiste{position:absolute;z-index:20;left:18px;right:18px;bottom:max(18px,calc(var(--unten) - 6px));display:flex;gap:10px;transition:transform .5s var(--feder)}
@@ -107,7 +121,9 @@ svg.z{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .leer .t{--g:27px;margin-bottom:22px}
 .leer .gross{width:auto;padding:0 28px}
 .monat{font-size:19px;font-weight:650;margin:28px 0 14px}
-.tag{display:flex;gap:16px;align-items:center;margin-bottom:16px;--r:11px;width:100%}
+.tag{display:flex;gap:10px;align-items:center;margin-bottom:16px;--r:11px;width:100%}
+.tag>button:first-child{display:flex;gap:16px;align-items:center;flex:1;min-width:0}
+.fehlt{flex:none;height:44px;padding:0 16px;border-radius:22px;background:var(--flaeche);color:var(--akzent);font-weight:600;font-size:15px}
 .tag .rand{width:74px;flex:none}.tag .t{--g:21px;display:block;margin-bottom:5px}
 
 /* Film */
@@ -264,6 +280,8 @@ button.urteil b.offen{color:var(--akzent)}
 .fund{display:flex;align-items:center;gap:15px;width:100%;padding:8px 0;--r:9px}
 .fund .rand{width:56px;flex:none}.fund>span:nth-child(2){flex:1;min-width:0;font-size:17px;font-weight:600;line-height:1.25}
 .fund small{display:block;font-size:15px;font-weight:500;color:var(--leise);margin-top:2px}
+.nebeneinander{display:flex;gap:10px}.nebeneinander .gross+.gross{margin:0}
+.person.tmdb{margin-top:26px}.person.tmdb .leise{flex:none;font-weight:500;font-size:16px}
 .hand-ein{display:flex;gap:10px;margin:18px 0}.hand-ein .gross+.gross{margin:0}
 .hinweis{color:var(--leise);margin:12px 2px}
 .fehler{color:#ffb3a8;margin:12px 4px 0;min-height:1.4em}
