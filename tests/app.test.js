@@ -119,6 +119,52 @@ test("von Hand Eingetragenes selbst zuordnen", async () => {
   const { a } = await paar(); await a.locator(".neu").click(); await a.fill("#suche", "eisenmann"); await a.getByText("Als Film").click(); await tu(a, "tab", '[data-s="liste"]'); await a.locator(".poster button").click(); await tu(a, "zuordnen"); await a.fill("#suche", "iron man 3"); await a.locator(".fund", { hasText: "Iron Man 3" }).click();
   await a.waitForFunction(() => document.querySelector("h1")?.textContent === "Iron Man 3"); await zurueck(a); assert.equal(await a.locator(".poster button").count(), 1); assert.deepEqual(a.fehler, []);
 });
+test("Leiste: ziehen wechselt den Bereich, tippen und Tastatur auch, Abbruch nicht", async () => {
+  const { a } = await paar(), an = () => a.locator(".kapsel [aria-current]").textContent();
+  const mitte = async (s) => { const k = await a.locator(`.kapsel [data-s="${s}"]`).boundingBox(); return [k.x + k.width / 2, k.y + k.height / 2]; };
+  const linse = () => a.evaluate(() => { const k = document.querySelector(".kapsel"); return [k.classList.contains("zieht"), Number(k.style.getPropertyValue("--n"))]; });
+  await a.waitForTimeout(700); const [hx, y] = await mitte("heute"), [lx] = await mitte("liste"), [gx] = await mitte("gesehen");
+  await a.mouse.move(hx, y); await a.mouse.down(); await a.mouse.move(lx, y, { steps: 5 });
+  await a.waitForTimeout(600); let [zieht, n] = await linse(); assert.ok(zieht); assert.ok(Math.abs(n - 1) < .02, "Linse liegt mittig unter dem Finger"); assert.equal(await a.locator(".kapsel .an").textContent(), "Liste"); assert.equal((await mitte("liste"))[1], y, "Symbole bleiben beim Ziehen auf ihrer Höhe"); assert.equal(await an(), "Heute");
+  await a.mouse.move(gx + 200, y, { steps: 5 }); await a.waitForTimeout(600); [, n] = await linse(); assert.equal(n, 2, "Linse bleibt in der Leiste"); await bild(a, "18-leiste-ziehen");
+  await a.mouse.up(); await a.getByText("Noch nichts gesehen").waitFor(); assert.equal(await an(), "Gesehen"); assert.equal((await linse())[0], false);
+  await tu(a, "tab", '[data-s="liste"]'); assert.equal(await an(), "Liste");
+  await a.locator('.kapsel [data-s="heute"]').focus(); await a.keyboard.press("Enter"); assert.equal(await an(), "Heute"); assert.equal(await a.evaluate(() => { const p = document.querySelector("#app"); p.scrollTop = 50; return p.scrollTop; }), 0, "die App selbst rutscht nie");
+  await a.mouse.move(hx, y); await a.mouse.down(); await a.mouse.move(gx, y, { steps: 5 }); await a.evaluate(() => document.querySelector(".kapsel").dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1, bubbles: true }))); await a.mouse.up(); assert.equal(await an(), "Heute"); assert.equal((await linse())[0], false);
+  await a.emulateMedia({ reducedMotion: "reduce" }); await a.mouse.move(hx, y); await a.mouse.down(); await a.mouse.move(lx, y, { steps: 5 }); await a.mouse.up(); assert.equal(await an(), "Liste");
+  // stockende Bilder: die Linse kommt trotzdem in normaler Zeit an
+  await a.emulateMedia({ reducedMotion: "no-preference" }); await a.evaluate(() => { const f = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (g) => f(() => setTimeout(() => f(g), 150)); }); await tu(a, "tab", '[data-s="heute"]'); await a.waitForTimeout(1500); assert.equal((await linse())[1], 0);
+  assert.deepEqual(a.fehler, []);
+});
+test("seitlich wischen: Heute, Liste, Gesehen und zurück, ohne Antippen, Scrollen bleibt", async () => {
+  const { a, b } = await paar(); await fuelle(a, 9); await tu(a, "tab", '[data-s="heute"]'); await a.waitForTimeout(700);
+  const cdp = await a.context().newCDPSession(a), an = () => a.locator(".kapsel [aria-current]").textContent();
+  const finger = async (dx, dy, y = 450, ende = true) => {
+    const x0 = dx < 0 ? 320 : dx > 0 ? 70 : 195, p = (i) => [{ x: x0 + dx * i / 8, y: y + dy * i / 8 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: p(0) });
+    for (let i = 1; i <= 8; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: p(i) }); await a.waitForTimeout(16); }
+    if (ende) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const steht = async (t) => { await a.waitForFunction((t) => document.querySelector(".kapsel [aria-current]").textContent === t && document.querySelectorAll("#seite > .seite").length === 1 && !document.querySelector("#seite.zieht"), t); };
+  await finger(-230, 6); await steht("Liste"); assert.equal(await a.locator(".poster button").count(), 9);
+  await finger(0, -260); await a.waitForTimeout(500); assert.ok(await a.evaluate(() => document.querySelector(".seite").scrollTop) > 100, "senkrecht scrollt weiter"); assert.equal(await an(), "Liste");
+  await finger(-230, 0, 450, false); await a.waitForTimeout(250); await bild(a, "19-wischen-seite"); await abgleich(b); await abgleich(a); assert.equal(await a.locator("#seite > .seite").count(), 2);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await steht("Gesehen");
+  await finger(-230, 0); await a.waitForTimeout(700); await steht("Gesehen");
+  await finger(230, 0); await steht("Liste"); assert.ok(await a.evaluate(() => document.querySelector(".seite").scrollTop) > 100, "Stelle in der Liste bleibt");
+  await finger(230, 0); await steht("Heute"); await finger(40, 0); await a.waitForTimeout(500); await steht("Heute");
+  await a.locator('[data-tu="zufall"]').tap(); await a.waitForSelector(".trommel"); await finger(-230, 0, 600); assert.equal(await a.locator(".trommel").count(), 1);
+  await zurueck(a); await a.waitForSelector(".karten"); await finger(-230, 0); await a.locator(".poster button").first().waitFor(); await steht("Liste"); await a.locator(".poster button").nth(4).tap(); await a.waitForSelector(".rumpf");
+  assert.deepEqual(a.fehler, []);
+});
+test("Farbe wählen: gilt sofort, bleibt nach Neustart, nur auf diesem Handy", async () => {
+  const { a, b } = await paar(), grund = (p) => p.evaluate(() => getComputedStyle(document.querySelector("#app")).backgroundColor);
+  assert.equal(await grund(a), "rgb(7, 13, 29)"); await a.locator(".wir").click(); assert.equal(await a.locator(".farben button").count(), 5);
+  await tu(a, "thema", '[data-thema="petrol"]'); assert.equal(await grund(a), "rgb(3, 19, 23)"); assert.equal(await a.locator('.farben [aria-pressed="true"]').textContent(), "Petrol"); assert.equal(await a.locator('meta[name="theme-color"]').getAttribute("content"), "#031317"); await bild(a, "20-farbe");
+  await tu(a, "zu"); await abgleich(a); await abgleich(b); await a.reload(); await a.waitForSelector(".karten"); assert.equal(await grund(a), "rgb(3, 19, 23)"); assert.equal(await grund(b), "rgb(7, 13, 29)");
+  const k = await a.evaluate(() => [...document.querySelectorAll(".wir i")].map((i) => { const r = i.getBoundingClientRect(); return [r.left, r.right]; })); assert.ok(k[1][0] > k[0][1], "Kreise überschneiden sich nicht"); await bild(a, "21-heute-petrol");
+  await a.locator(".wir").click(); await tu(a, "thema", '[data-thema="nacht"]'); assert.equal(await grund(a), "rgb(7, 13, 29)"); assert.deepEqual([...a.fehler, ...b.fehler], []);
+});
 test("kleines Handy und Neustart ohne Netz", async () => {
   const { fb, a } = await paar(); await fuelle(a, 6); await tu(a, "tab", '[data-s="heute"]'); await a.setViewportSize({ width: 375, height: 667 }); await bild(a, "17-klein");
   for (const s of ["liste", "gesehen", "heute"]) { await tu(a, "tab", `[data-s="${s}"]`); assert.equal(await a.evaluate(() => document.querySelector(".seite").scrollWidth > document.querySelector(".seite").clientWidth + 1 && !document.querySelector(".start")), false); }

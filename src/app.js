@@ -12,6 +12,16 @@ const ruhig = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 const z = () => A.L.z;
 const name = (uid) => D.wert(z(), `name/${uid}`) || "";
 
+// ---------- Farbthema: gilt nur für dieses Handy ----------
+const THEMEN = [["nacht", "Nachtblau"], ["schwarz", "Schwarz"], ["espresso", "Espresso"], ["petrol", "Petrol"], ["graphit", "Graphit"]];
+const thema = () => { const t = localStorage.getItem("lightsout-thema"); return THEMEN.some(([k]) => k === t) ? t : "nacht"; };
+function zeigeThema() {
+  document.documentElement.dataset.thema = thema();
+  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--grund").trim();
+}
+const farbTeil = () => `<h3>Farbe</h3><div class="farben">${THEMEN.map(([k, n]) => `<button data-tu="thema" data-thema="${k}" class="${k === thema() ? "an" : ""}" aria-pressed="${k === thema()}"><i></i>${n}</button>`).join("")}</div>`;
+zeigeThema();
+
 // ---------- Kleinteile ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ZEICHEN = {
@@ -21,8 +31,8 @@ const ZEICHEN = {
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', links: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', ok: '<path d="M5 12.600l4.600 4.600L19 7.500"/>', lupe: '<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'
 };
 const zeichen = (n) => `<svg class="z" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[n]}</svg>`;
-const KEGEL = '<svg class="kegel" viewBox="0 0 390 520" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M316 74L20 400a176 46 0 0 0 350 0z" fill="#ffc65c"/><ellipse cx="195" cy="400" rx="175" ry="45" fill="#ffe2a3"/><circle cx="322" cy="70" r="17" fill="#fff6e0"/></svg>';
-const KEGEL_KLEIN = '<svg viewBox="12 44 366 410" aria-hidden="true"><path d="M316 74L20 400a176 46 0 0 0 350 0z" fill="#22335f"/><ellipse cx="195" cy="400" rx="175" ry="45" fill="#2d4279"/><circle cx="322" cy="70" r="17" fill="#ffc65c"/></svg>';
+const KEGEL = '<svg class="kegel" viewBox="0 0 390 520" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M316 74L20 400a176 46 0 0 0 350 0z" style="fill:var(--akzent)"/><ellipse cx="195" cy="400" rx="175" ry="45" style="fill:color-mix(in srgb,var(--akzent) 58%,#fff)"/><circle cx="322" cy="70" r="17" style="fill:color-mix(in srgb,var(--akzent) 14%,#fff)"/></svg>';
+const KEGEL_KLEIN = '<svg viewBox="12 44 366 410" aria-hidden="true"><path d="M316 74L20 400a176 46 0 0 0 350 0z" style="fill:color-mix(in srgb,var(--tief) 88%,var(--hell))"/><ellipse cx="195" cy="400" rx="175" ry="45" style="fill:color-mix(in srgb,var(--tief) 80%,var(--hell))"/><circle cx="322" cy="70" r="17" style="fill:var(--akzent)"/></svg>';
 const farbe = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
 const plakat = (t, breite = 500, attr = "") => `<span class="rand" ${attr}>${t.poster ? `<img class="bild" crossorigin="anonymous" src="${esc(T.bildUrl(t.poster, breite))}" alt="${esc(t.titel)}" draggable="false">` : `<span class="ersatz" lang="de" style="--f:${farbe(t.titel)}"><span>${esc(t.titel)}</span></span>`}</span>`;
 const uhr = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
@@ -139,12 +149,140 @@ const codeTeil = () => `<div class="code">${schreibeCode(A.L.raum.code)}</div><b
 
 function zeigeLeiste() {
   const i = TABS.indexOf(S.seite);
-  leiste.classList.toggle("weg", i < 0);
+  const war = leiste.classList.contains("weg");
+  leiste.classList.toggle("weg", i < 0); seite.classList.toggle("tabs", i >= 0);
   if (!leiste.firstChild) leiste.innerHTML = `<div class="kapsel glas">${TABS.map((k) => `<button data-tu="tab" data-s="${k}">${zeichen(k)}${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div><button class="neu glas" data-tu="blatt" data-b="neu" aria-label="Hinzufügen">${zeichen("plus")}</button>`;
   if (i < 0) return;
-  $(".kapsel", leiste).style.setProperty("--n", i);
-  leiste.querySelectorAll(".kapsel button").forEach((b, k) => { b.classList.toggle("an", k === i); k === i ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
+  leiste.querySelectorAll(".kapsel button").forEach((b, k) => { k === i ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
+  if (war) linse.setz(i); else if (!zug?.ziel && !wisch?.an) linse.zu(i, 300, 25);
 }
+// ---------- Bewegung ----------
+// Feder: folgt dem Ziel mit etwas Trägheit; k = Kraft, d = Dämpfung
+function feder(setze, genau) {
+  let x = 0, v = 0, ziel = 0, k, d, dann, bild = 0, zeit = 0;
+  const schritt = (t) => {
+    // kleine Rechenschritte, damit die Bewegung auch bei stockenden Bildern gleich schnell und ruhig bleibt
+    const s = Math.min(.25, Math.max(.001, (t - zeit) / 1000)), n = Math.ceil(s / .004), h = s / n;
+    zeit = t;
+    for (let i = 0; i < n; i++) { v += (k * (ziel - x) - d * v) * h; x += v * h; }
+    if (Math.abs(x - ziel) < genau && Math.abs(v) < genau * 12) { bild = 0; x = ziel; v = 0; setze(x, 0); const f = dann; dann = null; f?.(); } else { bild = requestAnimationFrame(schritt); setze(x, v); }
+  };
+  const halt = () => { cancelAnimationFrame(bild); bild = 0; v = 0; dann = null; };
+  const setz = (w) => { halt(); x = ziel = w; setze(x, 0); };
+  return { halt, setz, zu(w, kraft, daempfung, f) {
+    if (ruhig()) { setz(w); return f?.(); }
+    ziel = w; k = kraft; d = daempfung; dann = f;
+    if (!bild) { zeit = performance.now(); bild = requestAnimationFrame(schritt); }
+  } };
+}
+const enge = (x, a, b) => Math.min(b, Math.max(a, x));
+const gummi = (d, w) => Math.sign(d) * w * (1 - 1 / (Math.abs(d) * .55 / w + 1));   // am Rand immer zäher, höchstens w
+
+// Linse der Leiste: n = 0 bis 2, darüber hinaus gibt die ganze Leiste etwas nach
+const linse = feder((n, v) => {
+  const k = $(".kapsel", leiste), c = enge(n, 0, 2), s = Math.abs(v);
+  if (!k) return;
+  for (const [w, x] of [["--n", c], ["--dehn", `${(n - c) * 16}px`], ["--sx", 1 + Math.min(.16, s * .018)], ["--sy", 1 - Math.min(.1, s * .011)]]) k.style.setProperty(w, x);
+  [...k.children].forEach((b, i) => b.classList.toggle("an", i === Math.round(c)));
+  licht(c);
+}, .002);
+let lichtN = 0;
+function licht(n = lichtN) {
+  lichtN = n;
+  const s = $(".seite", seite)?.scrollTop || 0;
+  leiste.style.setProperty("--gx", `${18 + n * 32}%`); leiste.style.setProperty("--l", `${300 + n * 35 + s * .12}deg`);
+}
+seite.addEventListener("scroll", (e) => { if (TABS.includes(S.seite) && e.target.classList.contains("seite")) licht(); }, { capture: true, passive: true });
+
+// Leiste zum Ziehen: beim Loslassen öffnet sich der Bereich unter der Linse
+let zug = null, gezogen = false, zugUhr;
+const zugFertig = () => { gezogen = true; clearTimeout(zugUhr); zugUhr = setTimeout(() => { gezogen = false; }, 300); };
+const zugEnde = (wechseln) => {
+  const ziel = zug?.ziel;
+  zug = null;
+  if (!ziel) return;
+  $(".kapsel", leiste).classList.remove("zieht"); zugFertig();
+  if (wechseln && TABS.includes(S.seite) && ziel.dataset.s !== S.seite) TU.tab(ziel); else linse.zu(TABS.indexOf(S.seite), 300, 25);
+};
+leiste.addEventListener("pointerdown", (e) => { const k = e.target.closest(".kapsel"); if (e.isPrimary && e.button === 0 && k) zug = { id: e.pointerId, x: e.clientX, r: k.getBoundingClientRect() }; });
+leiste.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== zug?.id || (!zug.ziel && Math.abs(e.clientX - zug.x) < 8)) return;
+  const k = $(".kapsel", leiste), b = (zug.r.width - 10) / 3, n = (e.clientX - zug.r.left - 5 - b / 2) / b, c = enge(n, 0, 2);
+  if (!zug.ziel) { k.classList.add("zieht"); k.setPointerCapture(e.pointerId); }
+  zug.ziel = k.children[Math.round(c)];
+  linse.zu(c + gummi(n - c, .5), 700, 40);
+});
+leiste.addEventListener("pointerup", (e) => { if (e.pointerId === zug?.id) zugEnde(true); });
+leiste.addEventListener("pointercancel", (e) => { if (e.pointerId === zug?.id) zugEnde(false); });
+// Der Klick nach dem Loslassen gehört noch zum Ziehen
+document.addEventListener("click", (e) => { if (gezogen) { gezogen = false; e.stopPropagation(); e.preventDefault(); } }, true);
+
+// Seitlich wischen: die Nachbarseite kommt mit, die Linse der Leiste läuft mit
+const LUECKE = 20;
+let wisch = null;
+const bahn = feder((x) => {
+  if (!wisch?.an) return;
+  const w = wisch.w + LUECKE;
+  wisch.alt.style.transform = `translate3d(${x}px,0,0)`;
+  for (const s of [-1, 1]) if (wisch[s]) wisch[s].style.transform = `translate3d(${x + s * w}px,0,0)`;
+  linse.setz(wisch.i - x / w);
+}, .4);
+function nachbar(s) {
+  const k = TABS[wisch.i + s];
+  if (!k || wisch[s]) return;
+  const d = document.createElement("div");
+  d.innerHTML = SEITEN[k]();
+  d.querySelectorAll(".auf").forEach((e) => e.classList.remove("auf"));
+  const n = wisch[s] = d.firstElementChild;
+  n.classList.remove("auf"); n.style.transform = `translate3d(${s * 110}%,0,0)`; n.inert = true;
+  seite.append(n); n.scrollTop = S.rollen[k] || 0;
+}
+function wischAb() { if (wisch) { bahn.halt(); wisch = null; seite.classList.remove("zieht"); } }
+function wischLos(s) {
+  const zu = s && wisch[s], ende = () => {
+    const { alt, i } = wisch, da = zu || alt;
+    if (zu) { S.rollen[S.seite] = alt.scrollTop; S.seite = TABS[i + s]; }
+    wischAb();
+    for (const k of [...seite.children]) if (k !== da) k.remove();
+    da.style.transform = ""; da.inert = false;
+    zeigeLeiste(); plane();
+    if (S.nachher) { S.nachher = false; neuZeichnen(); }
+  };
+  wisch.ende = ende;
+  bahn.zu(zu ? -s * (wisch.w + LUECKE) : 0, 230, 27, ende);
+}
+// Wer weitertippt, bevor die Seite ganz steht, bekommt sie sofort
+document.addEventListener("pointerdown", (e) => { gezogen = false; if (e.isPrimary) wisch?.ende?.(); }, true);
+seite.addEventListener("pointerdown", (e) => {
+  const q = e.target.closest(".quer");
+  // Die Bildschirmränder gehören dem Zurückwischen von iOS, Querreihen ihrem eigenen Wischen
+  if (!e.isPrimary || e.button || S.blatt || !TABS.includes(S.seite) || $(".flieger") || (q && q.scrollWidth > q.clientWidth) || e.clientX < 20 || e.clientX > innerWidth - 20) return;
+  wisch = { id: e.pointerId, x: e.clientX, y: e.clientY, i: TABS.indexOf(S.seite), w: seite.clientWidth, alt: $(".seite", seite), v: 0, lx: e.clientX, lt: e.timeStamp };
+});
+seite.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== wisch?.id || wisch.ende) return;
+  const d = e.clientX - wisch.x, y = Math.abs(e.clientY - wisch.y);
+  if (!wisch.an) {
+    if (y > 10 && y > Math.abs(d)) { wisch = null; return; }
+    if (Math.abs(d) < 10 || Math.abs(d) < y * 1.3) return;
+    wisch.an = true; wisch.x = e.clientX; seite.classList.add("zieht"); seite.setPointerCapture(e.pointerId); bahn.setz(0);
+    return;
+  }
+  const t = Math.max(1, e.timeStamp - wisch.lt), s = d < 0 ? 1 : -1;
+  wisch.v = .6 * (e.clientX - wisch.lx) / t + .4 * wisch.v; wisch.lx = e.clientX; wisch.lt = e.timeStamp; wisch.d = d;
+  nachbar(s);
+  bahn.zu(wisch[s] ? d * .94 : gummi(d, wisch.w * .3), 2500, 96);
+});
+const wischEnde = (e) => {
+  if (e.pointerId !== wisch?.id || wisch.ende) return;
+  if (!wisch.an) { wisch = null; return; }
+  zugFertig();
+  const d = wisch.d || 0, s = d < 0 ? 1 : -1, v = e.timeStamp - wisch.lt > 90 ? 0 : -s * wisch.v;
+  wischLos(e.type === "pointerup" && (v > .4 || (Math.abs(d) > wisch.w * .34 && v > -.2)) ? s : 0);
+};
+seite.addEventListener("pointerup", wischEnde);
+seite.addEventListener("pointercancel", wischEnde);
+
 function zeichne(still) {
   const alt = $(".seite", seite)?.scrollTop || 0, quer = [...seite.querySelectorAll(".quer")].map((q) => q.scrollLeft);
   seite.innerHTML = SEITEN[S.seite]();
@@ -157,6 +295,7 @@ function zeichne(still) {
   if (S.seite === "wischen") ziehbar();
 }
 function geh(s, { still, rolle } = {}) {
+  wischAb();
   if (S.seite) S.rollen[S.seite] = $(".seite", seite)?.scrollTop || 0;
   S.seite = s;
   zeichne(still);
@@ -296,17 +435,18 @@ function ziehbar() {
   const o = $(".karte", seite);
   if (!o) return;
   const m = $(".marke", o);
-  let x = null, y, d = 0, t0 = 0;
+  let x = null, y, d = 0, t0 = 0, ky = 0;
+  const kx = feder((w) => { o.style.transform = `translate(${w}px,${ky}px) rotate(${w / 16}deg)`; }, .3);
   o.onpointerdown = (e) => { if (S.fliegt) return; x = e.clientX; y = e.clientY; t0 = e.timeStamp; o.setPointerCapture(e.pointerId); o.classList.add("zieht"); };
   o.onpointermove = (e) => {
     if (x === null) return;
     d = e.clientX - x;
-    o.style.transform = `translate(${d}px,${(e.clientY - y) * .35}px) rotate(${d / 16}deg)`;
+    ky = (e.clientY - y) * .35; kx.zu(d, 1500, 66);
     m.innerHTML = zeichen(d > 0 ? "ok" : "x"); m.classList.toggle("ja", d > 0); m.style.opacity = Math.min(1, Math.abs(d) / 110);
   };
   const los = (e) => {
     if (x === null) return;
-    x = null; o.classList.remove("zieht");
+    x = null; kx.halt(); o.classList.remove("zieht");
     const schnell = Math.abs(d) / Math.max(1, e.timeStamp - t0) > .6 && Math.abs(d) > 30;
     if (e.type === "pointerup" && (Math.abs(d) > 90 || schnell)) urteile(d > 0); else { o.style.transform = ""; m.style.opacity = 0; }
     d = 0;
@@ -327,7 +467,7 @@ function drehe() {
   $(".licht", seite).innerHTML = plakat(los, 185);
   u.innerHTML = `<div class="t">${esc(los.titel)}</div><div class="leise zahl">${eckdaten(los)}</div>`;
   b.getAnimations().forEach((x) => x.cancel());
-  const l = b.animate([{ transform: `translateY(${mitte}px)` }, { transform: `translateY(${mitte - (n - 2) * schritt}px)` }], { duration: ruhig() || a.length === 1 ? 1 : 3000, easing: "cubic-bezier(.12,.75,.12,1)", fill: "forwards" });
+  const l = b.animate([{ transform: `translateY(${mitte}px)`, easing: "cubic-bezier(.12,.75,.12,1)" }, { transform: `translateY(${mitte - (n - 2) * schritt - 16}px)`, offset: .86, easing: "cubic-bezier(.4,0,.3,1)" }, { transform: `translateY(${mitte - (n - 2) * schritt}px)` }], { duration: ruhig() || a.length === 1 ? 1 : 3200, fill: "forwards" });
   l.onfinish = () => { S.los = los.id; u.style.opacity = 1; kn.forEach((k) => { k.disabled = false; }); };
 }
 
@@ -338,6 +478,7 @@ const BLAETTER = {
   runde: () => { const n = auswahl().length; return `${kopf("Neue Runde")}${chips()}<button class="gross" data-tu="runde" ${n ? "" : "disabled"}>${n ? `Mit ${mehrzahl(n, "Titel", "Titeln")} starten` : "Kein Titel passt"}</button>`; },
   wir: () => `${kopf("Wir zwei")}<div style="margin-top:14px"><div class="person"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i><span>${esc(name(A.ich()))}</span></div>${A.andere() ? `<div class="person"><i>${esc([...name(A.andere())][0]?.toUpperCase())}</i><span>${esc(name(A.andere()))}</span><button data-tu="platz">Platz freigeben</button></div>` : ""}</div>
     ${A.andere() ? "" : codeTeil()}
+    ${farbTeil()}
     <h3>Eure Streamingdienste</h3><div id="dienste" class="dienste">${T.bereit() ? "" : '<span class="leise">Braucht den TMDB-Schlüssel</span>'}</div>
     <h3>TMDB-Schlüssel (für Streamingdienste)</h3><label class="feld"><input id="tmdb" type="password" autocomplete="off" placeholder="${T.bereit() ? "Eingetragen" : "Einfügen"}" aria-label="TMDB-Schlüssel"></label><p class="fehler" style="color:var(--leise)"></p>
     <div class="quellen">Lights Out ${VERSION}. This product uses the TMDB API but is not endorsed or certified by TMDB. Streamingangaben von JustWatch. Ohne Schlüssel kommen Filme aus Wikidata und Wikipedia und Serien von TVmaze (CC BY-SA).</div>`
@@ -428,6 +569,7 @@ const TU = {
   hand: (b) => { const titel = $("#suche").value.trim().slice(0, 120); if (!titel) return; trageEin({ id: `hand-${Date.now().toString(36)}`, art: b.dataset.art, titel, jahr: null, poster: null, min: null }); schliesse(); melde(`${titel} ist auf der Liste`); },
   zuordnen: () => { const t = D.titelVon(z(), S.film); oeffneBlatt("neu"); S.ersetze = t.id; $("#suche").value = t.titel; suche(t.titel); },
   dienst: (b) => { const id = Number(b.dataset.id), an = D.wert(z(), "dienste") || []; A.aendere((s) => s("dienste", an.includes(id) ? an.filter((x) => x !== id) : [...an, id])); b.classList.toggle("an"); b.setAttribute("aria-pressed", b.classList.contains("an")); },
+  thema: (b) => { localStorage.setItem("lightsout-thema", b.dataset.thema); zeigeThema(); b.parentNode.querySelectorAll("button").forEach((x) => { x.classList.toggle("an", x === b); x.setAttribute("aria-pressed", x === b); }); },
   platz: async (b) => { if (!confirm(`${name(A.andere())} verliert den Zugang, bis der Code neu eingegeben wird. Platz freigeben?`)) return; b.disabled = true; try { await A.gibPlatzFrei(); blatt.innerHTML = BLAETTER.wir(); if (T.bereit()) zeigeDienste(); } catch { b.disabled = false; melde("Keine Verbindung"); } },
   teilen: async () => {
     const text = `Unser Code für Lights Out: ${schreibeCode(A.L.raum.code)}\n${location.origin + location.pathname}`;
@@ -466,7 +608,7 @@ document.addEventListener("change", async (e) => {
 });
 
 // ---------- Abgleich ----------
-function neuZeichnen() { if (["heute", "liste", "gesehen", "film"].includes(S.seite) && !S.schiebt && !$(".flieger")) zeichne(true); }
+function neuZeichnen() { if (wisch?.an) { S.nachher = true; return; } if (["heute", "liste", "gesehen", "film"].includes(S.seite) && !S.schiebt && !$(".flieger")) zeichne(true); }
 A.beiAenderung(() => {
   T.nutze(D.wert(z(), "tmdb"));
   if (A.lage === "voll" || A.lage === "weg") return getrennt();
