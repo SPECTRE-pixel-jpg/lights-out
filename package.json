@@ -1,0 +1,11 @@
+{
+  "name": "lights-out",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/daten.test.js tests/abgleich.test.js && node build.js && node --test --test-concurrency=1 tests/app.test.js",
+    "build": "node build.js",
+    "pruefe:regeln": "node tests/regeln.pruefung.js"
+  },
+  "devDependencies": { "playwright": "^1.66.0" }
+}

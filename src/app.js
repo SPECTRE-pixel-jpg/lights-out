@@ -1,0 +1,498 @@
+import * as D from "./daten.js";
+import * as A from "./abgleich.js";
+import * as T from "./tmdb.js";
+import { leseCode, schreibeCode } from "./krypto.js";
+import { FIREBASE, VERSION } from "./konfig.js";
+
+const $ = (s, w = document) => w.querySelector(s);
+const seite = $("#seite"), leiste = $("#leiste"), blatt = $("#blatt"), schleier = $("#schleier"), meldung = $("#meldung");
+const S = { seite: "", film: null, filter: { art: null, max: null }, rollen: {}, blatt: null, ein: {}, details: new Map(), folgen: new Map(), ton: new Map(), staffel: null };
+const TABS = ["heute", "liste", "gesehen"];
+const ruhig = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+const z = () => A.L.z;
+const name = (uid) => D.wert(z(), `name/${uid}`) || "";
+
+// ---------- Kleinteile ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const ZEICHEN = {
+  heute: '<path d="M4 8.200A1.700 1.700 0 0 1 5.700 6.500h12.600A1.700 1.700 0 0 1 20 8.200v1.700a2.100 2.100 0 0 0 0 4.200v1.700a1.700 1.700 0 0 1-1.700 1.700H5.700A1.700 1.700 0 0 1 4 15.800v-1.700a2.100 2.100 0 0 0 0-4.200z"/><path d="M14.500 9.700v.1M14.500 12v.1M14.500 14.300v.1"/>',
+  liste: '<rect x="4" y="4.500" width="7" height="10" rx="1.800"/><rect x="13.500" y="4.500" width="6.500" height="6" rx="1.800"/><rect x="13.500" y="13" width="6.500" height="6.500" rx="1.800"/><path d="M4.500 19h6"/>',
+  gesehen: '<path d="M3 12s3.300-6 9-6 9 6 9 6-3.300 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.700"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', links: '<path d="M14.500 5.500L8 12l6.500 6.500"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', ok: '<path d="M5 12.600l4.600 4.600L19 7.500"/>', lupe: '<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'
+};
+const zeichen = (n) => `<svg class="z" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[n]}</svg>`;
+const KEGEL = '<svg class="kegel" viewBox="0 0 390 520" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M316 74L20 400a176 46 0 0 0 350 0z" fill="#ffc65c"/><ellipse cx="195" cy="400" rx="175" ry="45" fill="#ffe2a3"/><circle cx="322" cy="70" r="17" fill="#fff6e0"/></svg>';
+const KEGEL_KLEIN = '<svg viewBox="12 44 366 410" aria-hidden="true"><path d="M316 74L20 400a176 46 0 0 0 350 0z" fill="#22335f"/><ellipse cx="195" cy="400" rx="175" ry="45" fill="#2d4279"/><circle cx="322" cy="70" r="17" fill="#ffc65c"/></svg>';
+const farbe = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
+const plakat = (t, breite = 500, attr = "") => `<span class="rand" ${attr}>${t.poster ? `<img class="bild" crossorigin="anonymous" src="${esc(T.bildUrl(t.poster, breite))}" alt="${esc(t.titel)}" draggable="false">` : `<span class="ersatz" lang="de" style="--f:${farbe(t.titel)}"><span>${esc(t.titel)}</span></span>`}</span>`;
+const uhr = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+const dauer = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ` : "") + (m % 60 || m < 60 ? `${m % 60} min` : "");
+const mehrzahl = (n, ein, viele) => `${n} ${n === 1 ? ein : viele}`;
+const heuteTag = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const datum = (s, o) => new Date(s + "T12:00").toLocaleDateString("de-DE", o);
+function wieWeit(t) {
+  if (t.art === "serie") {
+    const n = D.naechsteFolge(t);
+    if (!t.staffeln?.length) return t.stand ? `Folge ${t.stand}` : "Serie";
+    return !n ? "Alles gesehen" : t.stand ? `Weiter mit S${n.s} F${n.f}` : mehrzahl(t.staffeln.length, "Staffel", "Staffeln");
+  }
+  return t.stand ? (t.min ? `${uhr(t.stand)} von ${uhr(t.min)}` : `bei ${uhr(t.stand)}`) : t.min ? dauer(t.min) : "Film";
+}
+const eckdaten = (t) => [t.jahr, t.art === "serie" ? (t.staffeln?.length ? mehrzahl(t.staffeln.length, "Staffel", "Staffeln") : "Serie") : t.min && dauer(t.min)].filter(Boolean).join(" · ");
+const chips = () => `<div class="chips quer">${[["art", "film", "Filme"], ["art", "serie", "Serien"], ["max", 90, "Unter 90 min"], ["max", 120, "Unter 2 h"]].map(([k, w, n]) => `<button data-tu="filter" data-k="${k}" data-w="${w}" class="${S.filter[k] === w ? "an" : ""}" aria-pressed="${S.filter[k] === w}">${n}</button>`).join("")}</div>`;
+const auswahl = () => D.filtere(D.offene(z()), S.filter);
+
+let meldeUhr;
+function melde(text, knopf, f) {
+  clearTimeout(meldeUhr);
+  meldung.innerHTML = `<span>${esc(text)}</span>${knopf ? `<button>${esc(knopf)}</button>` : ""}`;
+  if (knopf) $("button", meldung).onclick = () => { meldung.classList.remove("an"); f(); };
+  meldung.classList.add("an");
+  meldeUhr = setTimeout(() => meldung.classList.remove("an"), knopf ? 6000 : 3000);
+}
+
+// ---------- Seiten ----------
+const SEITEN = {
+  einrichten() {
+    const s = S.ein.schritt || "name";
+    const teile = {
+      name: () => `<h1 class="t">Lights Out</h1><label class="feld"><input id="name" maxlength="20" autocomplete="given-name" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.ein.name)}"></label><button class="gross" data-tu="ein-weiter">Weiter</button><p class="fehler"></p>`,
+      wahl: () => `<h1 class="t klein">Hallo ${esc(S.ein.name)}</h1><button class="gross" data-tu="ein-neu">Neue Liste</button><button class="gross still" data-tu="ein-code">Code eingeben</button><p class="fehler"></p>`,
+      code: () => `<h1 class="t klein">Euer Code</h1><label class="feld"><input id="code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM" aria-label="Code"></label><button class="gross" data-tu="ein-bei">Verbinden</button><button class="gross still" data-tu="ein-zurueck">Zurück</button><p class="fehler"></p>`,
+      fertig: () => `<h1 class="t klein">Euer Code</h1>${codeTeil()}<button class="gross still" data-tu="ein-los">Los geht’s</button>`
+    };
+    return `<div class="seite einrichten ${s === "name" ? "an" : ""}">${KEGEL}${teile[s]()}</div>`;
+  },
+  heute() {
+    const l = D.offene(z()), w = l.length ? l : D.geschaute(z()), r = D.rundeVon(z(), A.ich(), A.andere());
+    const wand = w.length ? Array.from({ length: 24 }, (_, i) => w[(i + Math.floor(i / 4) * 2) % w.length]) : [];
+    const nimm = (...i) => w.length ? i.map((k) => plakat(w[k % w.length], 185)).join("") : "";
+    const offen = r && !r.ichFertig && r.meine.length + r.ihre.length > 0;
+    const spiel = offen && r.ihre.length ? `<span class="wartet">${esc(name(A.andere()))} wischt schon</span>` : r?.alleFertig && S.gezeigt !== r.id ? `<span class="wartet">${mehrzahl(r.treffer.length, "Treffer", "Treffer")}</span>` : `<span class="leise">${offen ? "Weiter wischen" : "Zu zweit"}</span>`;
+    return `<div class="seite start">${wand.length ? `<div class="wand" aria-hidden="true">${wand.map((t) => plakat(t, 342)).join("")}</div><div class="dunkel"></div>` : KEGEL}
+    <button class="wir glas" data-tu="blatt" data-b="wir" aria-label="Wir zwei und Einstellungen"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i>${A.andere() ? `<i>${esc([...name(A.andere())][0]?.toUpperCase())}</i>` : `<i class="leer">+</i>`}</button>
+    <div class="karten auf"><button class="glas" data-tu="wischen" style="--i:0"><span class="t">Wischen</span>${spiel}<span class="mini faecher">${nimm(0, 1)}</span></button>
+    <button class="glas" data-tu="zufall" style="--i:1"><span class="t">Zufall</span><span class="leise">${l.length ? `Einer aus ${l.length}` : "Noch leer"}</span><span class="mini rolle">${nimm(2, 3, 4, 5)}</span></button>
+    <button class="glas" data-tu="tab" data-s="liste" style="--i:2"><span class="t">Stöbern</span><span class="leise">Eure Liste</span><span class="mini reihe">${nimm(6, 7, 8)}</span></button></div></div>`;
+  },
+  liste() {
+    const alle = D.offene(z()), l = auswahl(), an = l.filter((t) => t.stand > 0), rest = l.filter((t) => !t.stand);
+    if (!alle.length) return `<div class="seite auf"><div class="titelzeile"><h1 class="t">Liste</h1></div><div class="leer">${KEGEL_KLEIN}<h2 class="t">Noch kein Film</h2><button class="gross" data-tu="blatt" data-b="neu">Hinzufügen</button></div></div>`;
+    return `<div class="seite auf"><div class="titelzeile"><h1 class="t">Liste</h1><span class="leise zahl">${l.length}</span></div><div style="--i:1">${chips()}</div>
+    ${an.length ? `<div class="weiterreihe quer" style="--i:2">${an.map((t) => `<button class="weiter" data-tu="film" data-id="${t.id}">${plakat(t, 185)}<span><span class="t">${esc(t.titel)}</span><span class="leise zahl">${wieWeit(t)}</span><span class="balken"><i style="width:${D.anteil(t) * 100}%"></i></span></span></button>`).join("")}</div>` : ""}
+    <div class="poster" style="--i:3">${rest.map((t) => `<button data-tu="film" data-id="${t.id}">${plakat(t, 342)}<small class="zahl"><span>${wieWeit(t)}</span><span>${t.jahr || ""}</span></small></button>`).join("")}</div>${l.length ? "" : '<div class="leer"><h2 class="t">Nichts gefunden</h2></div>'}</div>`;
+  },
+  gesehen() {
+    let monat = "";
+    const l = D.geschaute(z());
+    return `<div class="seite auf"><div class="titelzeile"><h1 class="t">Gesehen</h1>${l.length ? `<span class="leise zahl">${l.length}</span>` : ""}</div>${l.length ? l.map((t, i) => {
+      const m = datum(t.gesehen, { month: "long", year: "numeric" });
+      return (m !== monat ? `<h2 class="monat" style="--i:${Math.min(i, 8)}">${monat = m}</h2>` : "") + `<button class="tag" data-tu="film" data-id="${t.id}" style="--i:${Math.min(i + 1, 9)}">${plakat(t, 185)}<span><span class="t">${esc(t.titel)}</span><span class="leise">${datum(t.gesehen, { weekday: "short", day: "numeric", month: "short" })}</span></span></button>`;
+    }).join("") : `<div class="leer">${KEGEL_KLEIN}<h2 class="t">Noch nichts gesehen</h2></div>`}</div>`;
+  },
+  film() {
+    const t = D.titelVon(z(), S.film);
+    if (!t) return SEITEN.liste();
+    const d = S.details.get(t.id), eigene = D.wert(z(), "dienste") || [];
+    const dienste = d ? [...d.dienste].sort((a, b) => eigene.includes(b.id) - eigene.includes(a.id)) : [];
+    return `<div class="seite film" style="${S.ton.has(t.id) ? `--ton:${S.ton.get(t.id)}` : ""}"><div class="kopf">${plakat(t, 780)}</div><div class="rumpf auf"><h1 class="t name">${esc(t.titel)}</h1>
+    <div class="eck leise" style="--i:1">${[eckdaten(t), d?.fsk && `ab ${d.fsk}`, ...(d?.genres || []).map(esc), t.von && name(t.von) && `von ${esc(name(t.von))}`].filter(Boolean).join(" · ")}</div>
+    ${d?.text ? `<p class="kurz" data-tu="lang" style="--i:2">${esc(d.text)}</p>` : ""}
+    ${t.gesehen ? `<label class="datum" style="--i:3"><span>Gesehen am</span><input type="date" id="gesehenam" value="${t.gesehen}" max="${heuteTag()}"></label><button class="gross still" data-tu="zurueckliste" style="--i:4">Zurück auf die Liste</button>` : t.art === "serie" ? serienTeil(t) : filmTeil(t)}
+    ${d ? `<h3>Läuft bei</h3>${dienste.length ? `<div class="dienste">${dienste.map((p) => `<span class="dienst ${eigene.includes(p.id) ? "an" : ""}">${p.logo ? `<img crossorigin="anonymous" src="${esc(T.bildUrl(p.logo, 92))}" alt="">` : ""}${esc(p.name)}</span>`).join("")}</div>` : '<span class="leise">In keinem Abo</span>'}` : ""}
+    ${d?.leute.length ? `<h3>Besetzung</h3><div class="leute quer">${d.leute.map((p) => `<div>${p.bild ? `<img class="kopfbild" loading="lazy" crossorigin="anonymous" src="${esc(T.bildUrl(p.bild, 185))}" alt="">` : `<span class="kopfbild">${esc([...p.name][0])}</span>`}${esc(p.name)}<small>${esc(p.rolle)}</small></div>`).join("")}</div>` : ""}
+    <button class="weg-knopf" data-tu="entfernen" data-id="${t.id}">Entfernen</button></div></div><button class="rund glas fest links" data-tu="zurueck" aria-label="Zurück">${zeichen("links")}</button>`;
+  },
+  wischen() {
+    const r = S.runde = D.rundeVon(z(), A.ich(), A.andere());
+    if (!r) return SEITEN.heute();
+    const zu = `<button class="rund glas" data-tu="zurueck" aria-label="Beenden">${zeichen("x")}</button>`;
+    const er = esc(name(A.andere())) || "Zu zweit";
+    if (r.alleFertig) {
+      S.gezeigt = r.id;
+      const t = r.treffer.map((id) => D.titelVon(z(), id)).filter(Boolean), k = t.length, viele = k > 5;
+      return `<div class="seite spiel">${k ? `<div class="licht">${plakat(t[k - 1], 185)}</div>` : ""}<div class="treffer"><h1 class="t riesig">${k ? mehrzahl(k, "Treffer", "Treffer") : "Kein Treffer"}</h1>
+      <div class="hand ${viele ? "viele" : ""}">${t.map((x, i) => { const o = i - (k - 1) / 2; return `<button data-tu="film" data-id="${x.id}" style="--w:${o * 9}deg;--x:${o * 40}px;--y:${Math.abs(o) * 13}px;--i:${i}">${plakat(x, 342)}</button>`; }).join("") || `<div class="leer">${KEGEL_KLEIN}</div>`}</div>
+      <div><button class="gross" data-tu="zurueck">Fertig</button><button class="gross still" data-tu="blatt" data-b="runde">Neue Runde</button></div></div></div><div class="fest links">${zu}</div>`;
+    }
+    const balken = `<div class="fortschritt"><span>${esc(name(A.ich()))}<span class="balken"><i id="ichbalken" style="width:${r.meine.length / r.n * 100}%"></i></span></span><span>${er}<span class="balken"><i id="ihrbalken" style="width:${r.ihre.length / r.n * 100}%"></i></span></span></div>`;
+    if (r.ichFertig) return `<div class="seite spiel"><div class="licht atmet">${plakat(D.titelVon(z(), r.ids.at(-1)), 185)}</div><div class="oben">${zu}${balken}</div><div class="warten auf">${KEGEL_KLEIN}<h1 class="t" style="text-align:center">Warten auf ${er}</h1></div></div>`;
+    const i = r.meine.length, t = r.ids.slice(i, i + 3).map((id) => D.titelVon(z(), id));
+    return `<div class="seite spiel"><div class="licht">${plakat(t[0], 185)}</div><div class="oben">${zu}${balken}</div><div class="stapel">${t.map((x, k) => `<div class="karte" style="--k:${k};z-index:${3 - k}">${plakat(x)}<div class="marke"></div></div>`).join("")}</div>
+    <div class="unter"><div class="t">${esc(t[0].titel)}</div><div class="leise zahl">${eckdaten(t[0])}</div></div><div class="zwei"><button class="glas" data-tu="urteil" data-w="0" aria-label="Heute nicht">${zeichen("x")}</button><button class="ja" data-tu="urteil" data-w="1" aria-label="Will ich">${zeichen("ok")}</button></div></div>`;
+  },
+  zufall() {
+    return `<div class="seite spiel zufall"><div class="licht"></div><div class="oben"><button class="rund glas" data-tu="zurueck" aria-label="Beenden">${zeichen("x")}</button>${chips()}</div><div class="trommel"><div class="band"></div></div><div class="unter"></div><div class="fuss"><button class="gross still" data-tu="drehen">Nochmal</button><button class="gross" data-tu="nimm">Schauen wir</button></div></div>`;
+  }
+};
+const filmTeil = (t) => `<div class="schieber" style="--i:3"><div class="zeile"><span>Aufgehört bei</span><span class="leise zahl">${t.min ? uhr(t.min) : ""}</span></div><output class="zahl">${uhr(t.stand)}</output><input type="range" id="stelle" min="0" max="${t.min || 240}" value="${t.stand}" style="--p:${t.stand / (t.min || 240) * 100}%" aria-label="Aufgehört bei Minute"></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Gesehen</button>`;
+function serienTeil(t) {
+  const n = D.naechsteFolge(t);
+  if (!t.staffeln?.length) return `<div class="zaehler" style="--i:3"><output class="zahl">Folge ${t.stand}</output><div><button class="rund" data-tu="folgen" data-n="${Math.max(0, t.stand - 1)}" aria-label="Eine Folge zurück">${zeichen("minus")}</button><button class="rund" data-tu="folgen" data-n="${t.stand + 1}" aria-label="Eine Folge weiter">${zeichen("plus")}</button></div></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Ganz gesehen</button>`;
+  const s = t.staffeln.find((x) => x.nr === S.staffel) || t.staffeln.find((x) => x.nr === n?.s) || t.staffeln.at(-1);
+  const vor = D.davor(t, s.nr), namen = S.folgen.get(`${t.id}/${s.nr}`) || [];
+  return `<div style="--i:3;margin-top:24px">${n ? `<button class="gross" data-tu="folgen" data-n="${t.stand + 1}">${zeichen("ok")}S${n.s} F${n.f} gesehen</button>` : `<button class="gross" data-tu="gesehen">${zeichen("ok")}Ganz gesehen</button>`}</div>
+  ${t.staffeln.length > 1 ? `<div class="chips quer" style="--i:4">${t.staffeln.map((x) => `<button data-tu="staffel" data-nr="${x.nr}" class="${x.nr === s.nr ? "an" : ""}">Staffel ${x.nr}</button>`).join("")}</div>` : ""}
+  <div class="folgen" style="--i:5">${Array.from({ length: s.n }, (_, i) => { const nr = vor + i + 1, da = nr <= t.stand; return `<button data-tu="folgen" data-n="${da ? nr - 1 : nr}" class="${da ? "da" : ""} ${nr === t.stand && S.frisch ? "frisch" : ""}" aria-pressed="${da}"><b class="zahl">${i + 1}</b><span>${esc(namen[i] || `Folge ${i + 1}`)}</span><i class="haken">${zeichen("ok")}</i></button>`; }).join("")}</div>`;
+}
+const codeTeil = () => `<div class="code">${schreibeCode(A.L.raum.code)}</div><button class="gross" data-tu="teilen">Code teilen</button>`;
+
+function zeigeLeiste() {
+  const i = TABS.indexOf(S.seite);
+  leiste.classList.toggle("weg", i < 0);
+  if (!leiste.firstChild) leiste.innerHTML = `<div class="kapsel glas">${TABS.map((k) => `<button data-tu="tab" data-s="${k}">${zeichen(k)}${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div><button class="neu glas" data-tu="blatt" data-b="neu" aria-label="Hinzufügen">${zeichen("plus")}</button>`;
+  if (i < 0) return;
+  $(".kapsel", leiste).style.setProperty("--n", i);
+  leiste.querySelectorAll(".kapsel button").forEach((b, k) => { b.classList.toggle("an", k === i); k === i ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
+}
+function zeichne(still) {
+  const alt = $(".seite", seite)?.scrollTop || 0, quer = [...seite.querySelectorAll(".quer")].map((q) => q.scrollLeft);
+  seite.innerHTML = SEITEN[S.seite]();
+  if (still) {
+    seite.querySelectorAll(".auf").forEach((e) => e.classList.remove("auf"));
+    $(".seite", seite).scrollTop = alt;
+    seite.querySelectorAll(".quer").forEach((q, i) => { q.scrollLeft = quer[i] || 0; });
+  }
+  zeigeLeiste();
+  if (S.seite === "wischen") ziehbar();
+}
+function geh(s, { still, rolle } = {}) {
+  if (S.seite) S.rollen[S.seite] = $(".seite", seite)?.scrollTop || 0;
+  S.seite = s;
+  zeichne(still);
+  $(".seite", seite).scrollTop = rolle || 0;
+  if (s === "zufall") drehe();
+  plane();
+}
+// Tiefere Seiten kommen in den Verlauf, damit auch das Zurückwischen vom Rand funktioniert
+function tief(s) { S.von = TABS.includes(S.seite) ? S.seite : S.von || "heute"; history.pushState({ s, film: S.film }, ""); geh(s); }
+addEventListener("popstate", (e) => {
+  if (S.blatt) schliesse();
+  const st = e.state;
+  if (st?.s) { S.film = st.film; geh(st.s, { still: true }); } else geh(S.von || "heute", { still: true, rolle: S.rollen[S.von] });
+});
+
+// ---------- Film ----------
+function oeffne(id, von) {
+  S.film = id; S.staffel = null; S.frisch = false;
+  const r = von && $(".rand", von);
+  if (!r || ruhig() || !r.getBoundingClientRect().width) { tief("film"); return ladeFilm(id); }
+  const a = r.getBoundingClientRect(), h = $("#app").getBoundingClientRect(), c = r.cloneNode(true);
+  c.classList.add("flieger");
+  c.style.cssText = `left:${a.left - h.left}px;top:${a.top - h.top}px;width:${a.width}px;height:${a.height}px;border-radius:14px`;
+  $("#app").append(c); c.getBoundingClientRect();
+  Object.assign(c.style, { left: 0, top: 0, width: "100%", height: `${Math.min(h.width * 1.4, h.height * .64, 672)}px`, borderRadius: 0 });
+  leiste.classList.add("weg");
+  ladeFilm(id);
+  setTimeout(() => { tief("film"); requestAnimationFrame(() => requestAnimationFrame(() => c.remove())); }, 430);
+}
+async function ladeFilm(id) {
+  const t = D.titelVon(z(), id);
+  ladeTon(t);
+  if (!T.bereit() || id.startsWith("hand-")) return;
+  try {
+    const d = await T.einzelheiten(id), neu = !S.details.has(id);
+    S.details.set(id, d);
+    const jetzt = D.wert(z(), `t/${id}/info`);
+    if (jetzt && JSON.stringify([jetzt.min, jetzt.staffeln, jetzt.poster]) !== JSON.stringify([d.info.min, d.info.staffeln, d.info.poster])) A.aendere((s) => s(`t/${id}/info`, d.info));
+    if (neu) filmNeu(id);
+    if (d.info.art === "serie") for (const s of d.info.staffeln) await ladeFolgen(id, s.nr, s.nr === (S.staffel || D.naechsteFolge(D.titelVon(z(), id))?.s || 1));
+  } catch (e) { if (e.art === "schluessel") melde("Der TMDB-Schlüssel stimmt nicht"); }
+}
+async function ladeFolgen(id, nr, zeigen) {
+  const k = `${id}/${nr}`;
+  if (!S.folgen.has(k)) S.folgen.set(k, await T.folgen(id, nr));
+  if (zeigen) filmNeu(id);
+}
+const filmNeu = (id) => { if (S.seite === "film" && S.film === id && !S.schiebt) zeichne(true); };
+// kräftigste Farbe des Plakats, stark abgedunkelt
+function ladeTon(t) {
+  if (!t || S.ton.has(t.id)) return;
+  if (!t.poster) return S.ton.set(t.id, `hsl(${farbe(t.titel)} 40% 13%)`);
+  const i = new Image(); i.crossOrigin = "anonymous";
+  i.onload = () => {
+    try {
+      const c = document.createElement("canvas"); c.width = 24; c.height = 36;
+      const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(i, 0, 0, 24, 36);
+      const d = x.getImageData(0, 0, 24, 36).data, k = {};
+      for (let j = 0; j < d.length; j += 4) {
+        const [r, g, b] = [d[j], d[j + 1], d[j + 2]], M = Math.max(r, g, b), s = M - Math.min(r, g, b);
+        if (s < 12) continue;
+        const h = M === r ? ((g - b) / s + 6) % 6 : M === g ? (b - r) / s + 2 : (r - g) / s + 4, q = s * s / M * (h > .5 && h < 1.35 ? .45 : 1), e = k[Math.floor(h * 2)] ??= [0, 0];
+        e[0] += q; e[1] += h * 60 * q;
+      }
+      const e = Object.values(k).sort((a, b) => b[0] - a[0])[0], h = e && Math.round(e[1] / e[0]);
+      S.ton.set(t.id, e ? `hsl(${h} ${h > 32 && h < 80 ? 16 : 40}% 14%)` : "#15181f");
+      if (S.seite === "film" && S.film === t.id) $(".film", seite)?.style.setProperty("--ton", S.ton.get(t.id));
+    } catch { /* ohne Farbton geht es auch */ }
+  };
+  i.src = T.bildUrl(t.poster, 185);
+}
+function entferne(id) {
+  const t = D.titelVon(z(), id), alt = D.wert(z(), `t/${id}/drin`);
+  A.aendere((s) => s(`t/${id}/drin`, { ...alt, an: false }));
+  melde(`${t.titel} entfernt`, "Rückgängig", () => { A.aendere((s) => s(`t/${id}/drin`, alt)); neuZeichnen(); });
+}
+function trageEin(info) {
+  const alt = D.titelVon(z(), info.id);
+  A.aendere((s) => {
+    s(`t/${info.id}/info`, alt?.staffeln || alt?.min ? { ...info, min: alt.min, ...(alt.staffeln && { staffeln: alt.staffeln }) } : info);
+    s(`t/${info.id}/drin`, { an: true, von: A.ich(), seit: Date.now() });
+    if (alt) { s(`t/${info.id}/gesehen`, null); s(`t/${info.id}/stand`, 0); }
+  });
+  if (!info.id.startsWith("hand-") && T.bereit()) T.einzelheiten(info.id).then((d) => { S.details.set(info.id, d); A.aendere((s) => s(`t/${info.id}/info`, d.info)); }).catch(() => {});
+}
+
+// ---------- Wischen ----------
+function wischStart() {
+  if (!A.andere()) return oeffneBlatt("wir");
+  const r = D.rundeVon(z(), A.ich(), A.andere());
+  if (r && (!r.ichFertig || !r.alleFertig || S.gezeigt !== r.id)) return tief("wischen");
+  oeffneBlatt("runde");
+}
+function neueRunde() {
+  const ids = D.mische(auswahl().map((t) => t.id));
+  if (!ids.length) return;
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  A.aendere((s, zz) => { for (const k of Object.keys(zz)) if (k.startsWith("r/")) delete zz[k]; s("runde", { id, ids, von: A.ich() }); });
+  schliesse();
+  S.seite === "wischen" ? zeichne() : tief("wischen");
+  plane();
+}
+function urteile(ja) {
+  const o = $(".karte", seite), r = S.runde;
+  if (!o || S.fliegt) return;
+  S.fliegt = true;
+  o.classList.remove("zieht");
+  o.style.transform = `translate(${ja ? 130 : -130}%,40px) rotate(${ja ? 22 : -22}deg)`;
+  seite.querySelectorAll(".karte").forEach((k, i) => i && k.style.setProperty("--k", i - 1));
+  setTimeout(() => {
+    S.fliegt = false;
+    const jetzt = D.rundeVon(z(), A.ich(), A.andere());
+    if (jetzt?.id === r.id) A.aendere((s) => s(`r/${r.id}/${A.ich()}`, jetzt.meine + (ja ? "1" : "0")));
+    if (S.seite === "wischen") zeichne();
+  }, ruhig() ? 0 : 260);
+}
+function ziehbar() {
+  const o = $(".karte", seite);
+  if (!o) return;
+  const m = $(".marke", o);
+  let x = null, y, d = 0, t0 = 0;
+  o.onpointerdown = (e) => { if (S.fliegt) return; x = e.clientX; y = e.clientY; t0 = e.timeStamp; o.setPointerCapture(e.pointerId); o.classList.add("zieht"); };
+  o.onpointermove = (e) => {
+    if (x === null) return;
+    d = e.clientX - x;
+    o.style.transform = `translate(${d}px,${(e.clientY - y) * .35}px) rotate(${d / 16}deg)`;
+    m.innerHTML = zeichen(d > 0 ? "ok" : "x"); m.classList.toggle("ja", d > 0); m.style.opacity = Math.min(1, Math.abs(d) / 110);
+  };
+  const los = (e) => {
+    if (x === null) return;
+    x = null; o.classList.remove("zieht");
+    const schnell = Math.abs(d) / Math.max(1, e.timeStamp - t0) > .6 && Math.abs(d) > 30;
+    if (e.type === "pointerup" && (Math.abs(d) > 90 || schnell)) urteile(d > 0); else { o.style.transform = ""; m.style.opacity = 0; }
+    d = 0;
+  };
+  o.onpointerup = los; o.onpointercancel = los;
+}
+
+// ---------- Zufall ----------
+function drehe() {
+  const a = auswahl(), b = $(".band", seite), u = $(".unter", seite), tr = $(".trommel", seite), kn = seite.querySelectorAll(".fuss button");
+  S.los = null; u.style.opacity = 0; kn.forEach((k) => { k.disabled = true; });
+  if (!a.length) { b.innerHTML = ""; b.getAnimations().forEach((x) => x.cancel()); u.innerHTML = '<div class="t">Nichts gefunden</div>'; u.style.opacity = 1; $(".licht", seite).innerHTML = ""; return; }
+  const n = Math.max(3, a.length > 1 ? 22 : 3), los = a.length > 1 && S.letztes ? D.mische(a.filter((t) => t.id !== S.letztes))[0] : D.mische(a)[0];
+  const misch = D.mische(a), r = Array.from({ length: n }, (_, i) => misch[i % a.length]);
+  r[n - 2] = los; S.letztes = los.id;
+  const hoehe = Math.min(tr.clientHeight * .74, tr.clientWidth * .68 * 1.5), schritt = hoehe + 16, mitte = (tr.clientHeight - hoehe) / 2;
+  b.innerHTML = r.map((t) => plakat(t, 342, `style="width:${hoehe / 1.5}px"`)).join("");
+  $(".licht", seite).innerHTML = plakat(los, 185);
+  u.innerHTML = `<div class="t">${esc(los.titel)}</div><div class="leise zahl">${eckdaten(los)}</div>`;
+  b.getAnimations().forEach((x) => x.cancel());
+  const l = b.animate([{ transform: `translateY(${mitte}px)` }, { transform: `translateY(${mitte - (n - 2) * schritt}px)` }], { duration: ruhig() || a.length === 1 ? 1 : 3000, easing: "cubic-bezier(.12,.75,.12,1)", fill: "forwards" });
+  l.onfinish = () => { S.los = los.id; u.style.opacity = 1; kn.forEach((k) => { k.disabled = false; }); };
+}
+
+// ---------- Blätter ----------
+const kopf = (t) => `<div class="titelzeile"><h2 class="t">${t}</h2><button class="rund" data-tu="zu" aria-label="Schließen">${zeichen("x")}</button></div>`;
+const BLAETTER = {
+  neu: () => `<div class="such"><label class="feld">${zeichen("lupe")}<input id="suche" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Film oder Serie" aria-label="Film oder Serie suchen"></label><button class="rund" data-tu="zu" aria-label="Schließen">${zeichen("x")}</button></div><div id="funde"></div>`,
+  runde: () => { const n = auswahl().length; return `${kopf("Neue Runde")}${chips()}<button class="gross" data-tu="runde" ${n ? "" : "disabled"}>${n ? `Mit ${mehrzahl(n, "Titel", "Titeln")} starten` : "Kein Titel passt"}</button>`; },
+  wir: () => `${kopf("Wir zwei")}<div style="margin-top:14px"><div class="person"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i><span>${esc(name(A.ich()))}</span></div>${A.andere() ? `<div class="person"><i>${esc([...name(A.andere())][0]?.toUpperCase())}</i><span>${esc(name(A.andere()))}</span><button data-tu="platz">Platz freigeben</button></div>` : ""}</div>
+    ${A.andere() ? "" : codeTeil()}
+    <h3>Eure Streamingdienste</h3><div id="dienste" class="dienste">${T.bereit() ? "" : '<span class="leise">Braucht den TMDB-Schlüssel</span>'}</div>
+    <h3>TMDB-Schlüssel</h3><label class="feld"><input id="tmdb" type="password" autocomplete="off" placeholder="${T.bereit() ? "Eingetragen" : "Einfügen"}" aria-label="TMDB-Schlüssel"></label><p class="fehler" style="color:var(--leise)"></p>
+    <div class="quellen">Lights Out ${VERSION}. This product uses the TMDB API but is not endorsed or certified by TMDB. Streamingangaben von JustWatch.</div>`
+};
+function oeffneBlatt(b) {
+  S.blatt = b; S.fokus = document.activeElement;
+  blatt.innerHTML = BLAETTER[b]();
+  blatt.classList.toggle("hoch", b === "neu"); blatt.classList.add("offen"); blatt.inert = false; blatt.scrollTop = 0;
+  schleier.classList.add("an");
+  if (b === "neu") { $("#suche").focus({ preventScroll: true }); suche(""); }
+  if (b === "wir" && T.bereit()) zeigeDienste();
+}
+function schliesse() {
+  if (!S.blatt) return;
+  S.blatt = null;
+  document.activeElement?.blur?.();
+  blatt.classList.remove("offen"); blatt.inert = true; schleier.classList.remove("an");
+  neuZeichnen(); S.fokus?.isConnected && S.fokus.focus({ preventScroll: true });
+}
+
+let suchNr = 0, suchUhr;
+const FUNDE = new Map();
+async function suche(q) {
+  const nr = ++suchNr, ort = $("#funde");
+  const hand = q ? `<div class="hinweis">„${esc(q)}“ selbst eintragen</div><div class="hand-ein"><button class="gross still" data-tu="hand" data-art="film">Als Film</button><button class="gross still" data-tu="hand" data-art="serie">Als Serie</button></div>` : "";
+  if (!T.bereit()) { ort.innerHTML = hand || `<button class="gross still" data-tu="blatt" data-b="wir">Poster und Suche einrichten</button>`; return; }
+  try {
+    const l = await (q ? T.suche(q) : T.beliebt());
+    if (nr !== suchNr || S.blatt !== "neu") return;
+    l.forEach((t) => FUNDE.set(t.id, t));
+    ort.innerHTML = (q ? "" : "<h3 style=\"margin-top:10px\">Gerade beliebt</h3>") + l.map((t) => {
+      const da = D.titelVon(z(), t.id), drin = da?.an && !da.gesehen;
+      return `<button class="fund ${drin ? "da" : ""}" data-tu="fund" data-id="${t.id}" aria-pressed="${!!drin}">${plakat(t, 185)}<span>${esc(t.titel)}<small>${[t.jahr, t.art === "serie" ? "Serie" : "Film", da?.an && da.gesehen && "schon gesehen"].filter(Boolean).join(" · ")}</small></span><i class="haken">${zeichen("ok")}</i></button>`;
+    }).join("") + hand;
+  } catch (e) {
+    if (nr === suchNr && S.blatt === "neu") ort.innerHTML = `<div class="hinweis">${e.art === "schluessel" ? "Der TMDB-Schlüssel stimmt nicht" : "Gerade keine Verbindung zur Filmsuche"}</div>${hand}`;
+  }
+}
+async function zeigeDienste() {
+  try { S.anbieter ||= await T.anbieter(); } catch { return; }
+  const ort = $("#dienste"), an = D.wert(z(), "dienste") || [];
+  if (ort) ort.innerHTML = S.anbieter.map((p) => `<button class="dienst ${an.includes(p.id) ? "an" : ""}" data-tu="dienst" data-id="${p.id}" aria-pressed="${an.includes(p.id)}">${p.logo ? `<img crossorigin="anonymous" src="${esc(T.bildUrl(p.logo, 92))}" alt="">` : ""}${esc(p.name)}</button>`).join("");
+}
+
+// ---------- Bedienung ----------
+const FEHLER = { netz: "Keine Verbindung. Versuch es gleich noch einmal.", weg: "Diesen Code gibt es nicht.", voll: "Diese Liste ist schon zu zweit." };
+async function mitNetz(knopf, f) {
+  const ort = $(".fehler", seite) || $(".fehler", blatt);
+  knopf.disabled = true; if (ort) ort.textContent = "";
+  try { await f(); } catch (e) { if (ort) ort.textContent = FEHLER[e.art] || "Das hat nicht geklappt. Prüf den Code."; } finally { knopf.disabled = false; }
+}
+const TU = {
+  tab: (b) => { if (S.seite === b.dataset.s) $(".seite", seite).scrollTo({ top: 0, behavior: "smooth" }); else geh(b.dataset.s, { rolle: S.rollen[b.dataset.s] }); },
+  zurueck: () => history.back(),
+  film: (b) => oeffne(b.dataset.id, b),
+  wischen: wischStart,
+  zufall: () => D.offene(z()).length ? tief("zufall") : oeffneBlatt("neu"),
+  blatt: (b) => { if (S.blatt) { S.blatt = b.dataset.b; blatt.innerHTML = BLAETTER[S.blatt](); blatt.classList.toggle("hoch", S.blatt === "neu"); if (S.blatt === "wir" && T.bereit()) zeigeDienste(); } else oeffneBlatt(b.dataset.b); },
+  zu: () => schliesse(),
+  filter: (b) => {
+    const { k } = b.dataset, w = k === "max" ? Number(b.dataset.w) : b.dataset.w;
+    S.filter = { ...S.filter, [k]: S.filter[k] === w ? null : w };
+    if (S.blatt === "runde") { const l = $(".quer", blatt).scrollLeft; blatt.innerHTML = BLAETTER.runde(); $(".quer", blatt).scrollLeft = l; }
+    else if (S.seite === "zufall") { const c = $(".chips", seite), l = c.scrollLeft; c.outerHTML = chips(); $(".chips", seite).scrollLeft = l; drehe(); } else zeichne(true);
+  },
+  lang: (b) => b.classList.toggle("kurz"),
+  staffel: (b) => { S.staffel = Number(b.dataset.nr); S.frisch = false; zeichne(true); if (T.bereit()) ladeFolgen(S.film, S.staffel, true).catch(() => {}); },
+  folgen: (b) => { const n = Number(b.dataset.n); S.frisch = n > D.titelVon(z(), S.film).stand; if (b.classList.contains("gross")) S.staffel = null; A.aendere((s) => s(`t/${S.film}/stand`, n)); zeichne(true); S.frisch = false; },
+  gesehen: () => {
+    const id = S.film, t = D.titelVon(z(), id);
+    A.aendere((s) => s(`t/${id}/gesehen`, heuteTag()));
+    zeichne(true);
+    melde(`${t.titel} ist bei Gesehen`, "Rückgängig", () => { A.aendere((s) => s(`t/${id}/gesehen`, null)); neuZeichnen(); });
+  },
+  zurueckliste: () => { A.aendere((s) => { s(`t/${S.film}/gesehen`, null); s(`t/${S.film}/stand`, 0); }); zeichne(true); },
+  entfernen: (b) => { entferne(b.dataset.id); history.back(); },
+  urteil: (b) => urteile(b.dataset.w === "1"),
+  runde: neueRunde,
+  drehen: drehe,
+  nimm: () => S.los && oeffne(S.los, null),
+  fund: (b) => {
+    const t = FUNDE.get(b.dataset.id), da = D.titelVon(z(), t.id);
+    if (da?.an && !da.gesehen) { b.classList.remove("da"); entferne(t.id); } else { trageEin(t); b.classList.add("da", "frisch"); }
+    b.setAttribute("aria-pressed", b.classList.contains("da"));
+  },
+  hand: (b) => { const titel = $("#suche").value.trim().slice(0, 120); if (!titel) return; trageEin({ id: `hand-${Date.now().toString(36)}`, art: b.dataset.art, titel, jahr: null, poster: null, min: null }); schliesse(); melde(`${titel} ist auf der Liste`); },
+  dienst: (b) => { const id = Number(b.dataset.id), an = D.wert(z(), "dienste") || []; A.aendere((s) => s("dienste", an.includes(id) ? an.filter((x) => x !== id) : [...an, id])); b.classList.toggle("an"); b.setAttribute("aria-pressed", b.classList.contains("an")); },
+  platz: async (b) => { if (!confirm(`${name(A.andere())} verliert den Zugang, bis der Code neu eingegeben wird. Platz freigeben?`)) return; b.disabled = true; try { await A.gibPlatzFrei(); blatt.innerHTML = BLAETTER.wir(); if (T.bereit()) zeigeDienste(); } catch { b.disabled = false; melde("Keine Verbindung"); } },
+  teilen: async () => {
+    const text = `Unser Code für Lights Out: ${schreibeCode(A.L.raum.code)}\n${location.origin + location.pathname}`;
+    if (navigator.share) { try { await navigator.share({ text }); } catch { /* abgebrochen */ } return; }
+    try { await navigator.clipboard.writeText(text); melde("Code kopiert"); } catch { melde("Bitte abschreiben"); }
+  },
+  "ein-weiter": () => { S.ein.name = $("#name").value.trim(); if (!S.ein.name) return $("#name").focus(); S.ein.schritt = "wahl"; zeichne(); },
+  "ein-code": () => { S.ein.schritt = "code"; zeichne(); $("#code").focus(); },
+  "ein-zurueck": () => { S.ein.schritt = "wahl"; zeichne(); },
+  "ein-neu": (b) => mitNetz(b, async () => { await A.neueListe(S.ein.name); S.ein.schritt = "fertig"; zeichne(); }),
+  "ein-bei": (b) => mitNetz(b, async () => { const c = leseCode($("#code").value); if (!c) throw new Error("code"); await A.trittBei(c, S.ein.name); los(); }),
+  "ein-los": () => los()
+};
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-tu]"); if (b && !b.disabled) TU[b.dataset.tu](b); });
+schleier.addEventListener("click", () => schliesse());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.blatt) schliesse();
+  if (e.key === "Enter" && e.target.id === "name") TU["ein-weiter"]();
+  if (e.key === "Enter" && e.target.id === "code") $('[data-tu="ein-bei"]').click();
+  if (e.key === "Enter" && e.target.id === "suche") e.target.blur();
+  if (S.seite === "wischen" && !S.blatt && (e.key === "ArrowLeft" || e.key === "ArrowRight")) urteile(e.key === "ArrowRight");
+});
+document.addEventListener("input", (e) => {
+  const i = e.target;
+  if (i.id === "stelle") { S.schiebt = true; i.style.setProperty("--p", `${i.value / i.max * 100}%`); $("output", seite).textContent = uhr(Number(i.value)); }
+  if (i.id === "suche") { clearTimeout(suchUhr); suchNr++; suchUhr = setTimeout(() => S.blatt === "neu" && suche(i.value.trim()), 250); }
+});
+document.addEventListener("change", async (e) => {
+  const i = e.target;
+  if (i.id === "stelle") { S.schiebt = false; A.aendere((s) => s(`t/${S.film}/stand`, Number(i.value))); }
+  if (i.id === "gesehenam" && i.value) A.aendere((s) => s(`t/${S.film}/gesehen`, i.value > heuteTag() ? heuteTag() : i.value));
+  if (i.id === "tmdb" && i.value.trim()) {
+    const w = i.value.trim(), ort = $(".fehler", blatt); T.nutze(w); ort.textContent = "Prüfe …";
+    try { await T.pruefe(); A.aendere((s) => s("tmdb", w)); S.details.clear(); if (S.blatt === "wir") { blatt.innerHTML = BLAETTER.wir(); zeigeDienste(); } melde("Schlüssel gespeichert"); } catch (f) { T.nutze(D.wert(z(), "tmdb")); ort.textContent = f.art === "schluessel" ? "Dieser Schlüssel stimmt nicht." : "Keine Verbindung zu TMDB."; }
+  }
+});
+
+// ---------- Abgleich ----------
+function neuZeichnen() { if (["heute", "liste", "gesehen", "film"].includes(S.seite) && !S.schiebt && !$(".flieger")) zeichne(true); }
+A.beiAenderung(() => {
+  T.nutze(D.wert(z(), "tmdb"));
+  if (A.lage === "voll" || A.lage === "weg") return getrennt();
+  if (S.seite === "einrichten" || S.blatt === "neu") return;
+  if (S.blatt === "wir" && !blatt.contains(document.activeElement)) { blatt.innerHTML = BLAETTER.wir(); if (T.bereit()) zeigeDienste(); }
+  if (S.seite === "wischen") {
+    const r = D.rundeVon(z(), A.ich(), A.andere()), alt = S.runde;
+    if (!r || S.fliegt) return;
+    if (r.id !== alt?.id || (r.alleFertig && !alt.alleFertig)) return zeichne();
+    S.runde = r;
+    const b = $("#ihrbalken"); if (b) b.style.width = `${r.ihre.length / r.n * 100}%`;
+    return;
+  }
+  neuZeichnen();
+});
+let sagteGetrennt = false;
+function getrennt() {
+  if (sagteGetrennt) return;
+  sagteGetrennt = true;
+  if (S.blatt) schliesse();
+  const n = name(A.ich());
+  melde("Dieses Handy ist nicht mehr verbunden", "Neu verbinden", () => { A.vergiss(); sagteGetrennt = false; S.ein = { name: n, schritt: "wahl" }; geh("einrichten"); });
+  clearTimeout(meldeUhr);
+}
+let takt;
+function plane() {
+  clearTimeout(takt);
+  if (!A.L.raum || document.hidden) return;
+  takt = setTimeout(async () => { await A.gleicheAb(); plane(); }, S.seite === "wischen" ? 2000 : S.seite === "heute" ? 6000 : 20000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && A.L.raum) A.gleicheAb().then(plane); else plane(); });
+addEventListener("online", () => A.gleicheAb());
+
+function los() {
+  T.nutze(D.wert(z(), "tmdb"));
+  S.rollen = {};
+  geh("heute");
+  A.gleicheAb();
+}
+history.replaceState(null, "");
+if (A.L.raum) los(); else geh("einrichten");
+if (!FIREBASE.apiKey) melde("Der Online-Speicher ist noch nicht eingerichtet");
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  // Neue Version: nur kurz nach dem Öffnen neu laden und nur, wenn nichts offen ist
+  let hatte = !!navigator.serviceWorker.controller, wartet = false, seit = Date.now();
+  const neu = () => { if (wartet && Date.now() - seit < 15000 && !S.blatt && TABS.includes(S.seite)) location.reload(); };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hatte) { hatte = true; return; } wartet = true; neu(); });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden) { seit = Date.now(); neu(); r.update().catch(() => {}); } })).catch(() => {});
+}
+navigator.storage?.persist?.();

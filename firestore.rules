@@ -1,0 +1,24 @@
+// Zugriffsregeln von Lights Out. Geprüft mit: npm run pruefe:regeln
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /raeume/{id} {
+      function ich() { return request.auth.uid; }
+      function alt() { return resource.data; }
+      function neu() { return request.resource.data; }
+      function form() {
+        return neu().keys().hasOnly(['mitglieder', 'iv', 'daten']) && neu().keys().hasAll(['mitglieder', 'iv', 'daten'])
+          && neu().mitglieder is list && neu().iv is string && neu().iv.size() <= 32
+          && neu().daten is string && neu().daten.size() <= 900000;
+      }
+      allow get: if request.auth != null && (resource == null || ich() in alt().mitglieder || alt().mitglieder.size() < 2);
+      allow list: if false;
+      allow create: if request.auth != null && form() && id.matches('^[0-9a-f]{32}$') && neu().mitglieder == [ich()];
+      allow update: if request.auth != null && form() && (
+        (ich() in alt().mitglieder && (neu().mitglieder == alt().mitglieder || neu().mitglieder == [ich()]))
+        || (alt().mitglieder.size() == 1 && !(ich() in alt().mitglieder) && neu().mitglieder == alt().mitglieder.concat([ich()])
+            && neu().daten == alt().daten && neu().iv == alt().iv));
+      allow delete: if request.auth != null && alt().mitglieder == [ich()];
+    }
+  }
+}
