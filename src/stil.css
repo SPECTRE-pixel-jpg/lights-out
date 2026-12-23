@@ -120,8 +120,6 @@ svg.z{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .rumpf{position:relative;margin-top:-92px;padding:0 22px calc(var(--unten) + 44px);background:linear-gradient(#0000,var(--ton) 90px,var(--ton) 380px,var(--grund) 900px)}
 .rumpf .t.name{--g:clamp(32px,11vw,46px)}
 .eck{margin:11px 0 18px}
-.film p{font-size:17px;line-height:1.5;-webkit-user-select:text;user-select:text}
-.film p.kurz{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .film h3,#blatt h3{font-size:19px;font-weight:650;letter-spacing:-.015em;margin:32px 0 13px}
 .fest{position:absolute;z-index:6;top:calc(var(--oben) + 12px)}
 .fest.links{left:18px}
@@ -157,6 +155,56 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .weg-knopf{display:block;margin:34px auto 0;padding:12px 20px;color:#ff9c8f;font-weight:600}
 .flieger{position:absolute;z-index:15;overflow:hidden;transition:left .5s var(--ruhe),top .5s var(--ruhe),width .5s var(--ruhe),height .5s var(--ruhe),border-radius .5s}
 .flieger .bild,.flieger .ersatz{height:100%;aspect-ratio:auto;object-position:top}
+
+/* Bewertungen */
+:root{--sternform:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.600l2.600 5.300 5.800.800-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.800z' stroke='%23000' stroke-width='2.200' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.sterne{display:block;width:5.6em;height:1.12em;background:linear-gradient(90deg,var(--akzent) var(--v),#ffffff33 var(--v));-webkit-mask:var(--sternform) 0 0/20% 100%;mask:var(--sternform) 0 0/20% 100%}
+.stern{display:inline-block;width:1em;height:1em;background:var(--akzent);-webkit-mask:var(--sternform) 0 0/100% 100%;mask:var(--sternform) 0 0/100% 100%}
+.note{display:flex;align-items:center;gap:5px;font-weight:650;font-size:16px}
+.tag .note{margin-left:auto}
+.kreis{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;background:var(--akzent);color:var(--aufakzent);font-style:normal;font-weight:700;font-size:15px}
+div.urteil .kreis,.schnitt+.schnitt .kreis{background:var(--hell);color:var(--grund)}
+.urteile{display:flex;gap:12px;margin-top:24px}
+.urteil{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;padding:16px;border-radius:24px;background:#ffffff17;transition:transform .45s var(--feder)}
+button.urteil:active{transform:scale(.97)}
+.urteil .wer{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.urteil b{grid-column:1/-1;font-size:32px;line-height:38px;font-weight:700;letter-spacing:-.03em;margin-top:12px}
+.urteil b.offen{font-size:19px;letter-spacing:-.015em;color:var(--leise)}
+button.urteil b.offen{color:var(--akzent)}
+.urteil .sterne{grid-column:1/-1;font-size:19px;margin-top:4px}
+.urteile+.datum{margin-top:12px}
+.bewertet{display:flex;align-items:center;gap:16px;margin-top:16px;--r:10px}
+.bewertet .rand{width:64px;flex:none}.bewertet .t{--g:22px}
+#blatt output{display:block;text-align:center;font-size:52px;line-height:1;font-weight:700;letter-spacing:-.04em;margin:26px 0 12px}
+.sterne.wahl{width:min(100%,310px);height:62px;margin:0 auto 28px;touch-action:none;cursor:pointer;outline-offset:6px}
+.sterne.wahl:focus-visible{background:linear-gradient(90deg,var(--akzent) var(--v),#ffffff66 var(--v))}
+
+/* Statistik */
+.reiter{position:relative;display:grid;grid-template-columns:1fr 1fr;height:48px;padding:4px;margin:18px 0 22px;border-radius:24px;background:var(--flaeche)}
+.reiter::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:calc(50% - 4px);border-radius:20px;background:#ffffff26;box-shadow:inset 0 1px 0 #ffffff33;translate:calc(var(--r)*100%)}
+.reiter button{position:relative;text-align:center;font-weight:600;font-size:15px;color:var(--leise)}
+.reiter button[aria-pressed=true]{color:inherit}
+.kacheln{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kacheln>div,.tafel{padding:18px;border-radius:24px;background:var(--flaeche)}
+.kacheln b{display:block;font-size:46px;line-height:1.05;font-weight:700;letter-spacing:-.04em}
+.kacheln span{display:block;font-weight:600;margin-top:4px}
+.kacheln small{display:block;font-size:14px;color:var(--leise);margin-top:3px}
+.kacheln .sterne{font-size:16px;margin-top:7px}
+.tafel{margin-top:12px}
+.tafel h2{font-size:17px;font-weight:650;letter-spacing:-.01em;margin-bottom:14px}
+.saeulen{list-style:none;padding:0;display:grid;grid-template-columns:repeat(6,1fr);align-items:end;position:relative}
+.saeulen::before{content:"";position:absolute;left:0;right:0;bottom:27px;height:1px;background:#ffffff2e}
+.saeulen li{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:164px}
+.saeulen b{font-size:15px;font-weight:650;margin-bottom:6px}
+.saeulen i{width:24px;border-radius:5px 5px 0 0;background:var(--akzent);transform-origin:bottom}
+.auf .saeulen i,.saeulen.waechst i{animation:wachs .7s var(--feder) backwards;animation-delay:calc(var(--k)*45ms + 80ms)}
+@keyframes wachs{from{transform:scaleY(0)}}
+.saeulen span{font-size:13px;line-height:18px;color:var(--leise);margin-top:9px}
+.schnitt{display:flex;align-items:center;gap:12px;min-height:46px;font-weight:600}
+.schnitt>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.schnitt b{width:2.1em;text-align:right;font-size:17px}
+.beste{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.beste .note{margin:8px 2px 0}
 
 /* Wischen und Zufall */
 .spiel{padding:0;overflow:hidden;display:flex;flex-direction:column}

@@ -1,4 +1,4 @@
-const VERSION = "lightsout-v-a61f8071eff7";
+const VERSION = "lightsout-v-397e3ad607b6";
 const DATEIEN = ["./","./index.html","./stil.css","./app.js","./daten.js","./krypto.js","./wolke.js","./abgleich.js","./tmdb.js","./frei.js","./quelle.js","./konfig.js","./manifest.webmanifest","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png"];
 // Offline-Speicher von Lights Out (wird von build.js mit VERSION und DATEIEN gefüllt)
 const BILDER = "lightsout-bilder";

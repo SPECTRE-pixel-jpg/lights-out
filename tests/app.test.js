@@ -165,6 +165,28 @@ test("Farbe wählen: gilt sofort, bleibt nach Neustart, nur auf diesem Handy", a
   const k = await a.evaluate(() => [...document.querySelectorAll(".wir i")].map((i) => { const r = i.getBoundingClientRect(); return [r.left, r.right]; })); assert.ok(k[1][0] > k[0][1], "Kreise überschneiden sich nicht"); await bild(a, "21-heute-petrol");
   await a.locator(".wir").click(); await tu(a, "thema", '[data-thema="nacht"]'); assert.equal(await grund(a), "rgb(7, 13, 29)"); assert.deepEqual([...a.fehler, ...b.fehler], []);
 });
+test("Bewerten: Popup nach dem Schauen, beide Noten, Nachfrage beim anderen, Statistik", async () => {
+  const { a, b } = await paar(); await fuelle(a, 5);
+  const schaue = async (titel, anteil) => {
+    await a.locator(".poster button", { has: a.locator(`img[alt="${titel}"]`) }).click(); await a.waitForSelector("#stelle"); await a.waitForSelector(".leute"); assert.equal(await a.locator(".film p").count(), 0, "keine Kurzbeschreibung");
+    await tu(a, "gesehen"); await a.waitForSelector("#blatt.offen #sterne"); await a.waitForTimeout(700); assert.ok(await a.locator('[data-tu="note"]').isDisabled());
+    const r = await a.locator("#sterne").boundingBox(); await a.mouse.move(r.x + 10, r.y + 30); await a.mouse.down(); await a.mouse.move(r.x + r.width * anteil, r.y + 30, { steps: 5 }); await a.mouse.up();
+  };
+  await schaue("Metropolis", .87); assert.equal(await a.locator("#blatt output").textContent(), "4,5"); await bild(a, "22-bewerten"); await tu(a, "note");
+  await a.waitForSelector(".urteile"); assert.match(await a.locator("button.urteil").textContent(), /Anna4,5/); assert.match(await a.locator("div.urteil").textContent(), /BenNoch offen/);
+  await abgleich(a); await abgleich(b); assert.equal(await b.locator("#blatt.offen").count(), 0, "kein Popup mitten in der Bedienung");
+  await b.reload(); await b.waitForSelector("#blatt.offen #sterne"); assert.match(await b.locator(".bewertet").textContent(), /Metropolis/);
+  await b.locator("#sterne").focus(); for (let i = 0; i < 6; i++) await b.keyboard.press("ArrowRight"); await tu(b, "note"); await b.waitForFunction(() => !document.querySelector("#blatt.offen")); await abgleich(b); await abgleich(a);
+  assert.match(await a.locator("div.urteil").textContent(), /Ben3,0/); await a.waitForTimeout(600); await bild(a, "23-beide-noten");
+  await zurueck(a); await a.waitForSelector(".poster"); await schaue("Charade", .55); await tu(a, "note"); await zurueck(a);
+  await a.waitForSelector(".poster"); await a.locator('.poster img[alt="Flash Gordon"]').click(); await a.waitForSelector(".folgen"); await tu(a, "staffel", '[data-nr="2"]'); await a.locator(".folgen button").nth(3).click(); await a.getByText("Ganz gesehen").click(); await a.waitForSelector("#blatt.offen #sterne"); await tu(a, "zu"); await a.locator("#meldung.an").waitFor(); await zurueck(a);
+  await tu(a, "tab", '[data-s="gesehen"]'); assert.equal(await a.locator(".tag").count(), 3); assert.equal(await a.locator(".tag .note").count(), 2); await bild(a, "24-verlauf");
+  await tu(a, "reiter", '[data-w="statistik"]'); assert.match(await a.locator(".kacheln").textContent(), /2Filme insgesamtund 1 Serie3,4Ø Bewertung/); assert.equal(await a.locator(".saeulen li").count(), 6); assert.match(await a.locator(".saeulen li").last().getAttribute("aria-label"), /2 Filme/); assert.equal(await a.locator(".beste button").count(), 2);
+  assert.equal(await a.evaluate(() => { const s = document.querySelector(".seite"); return s.scrollWidth > s.clientWidth + 1; }), false); await bild(a, "25-statistik"); await a.evaluate(() => { document.querySelector(".seite").scrollTop = 9999; }); await bild(a, "26-statistik-unten");
+  await a.locator(".beste button").first().click(); await a.waitForSelector(".urteile"); await tu(a, "bewerten"); await a.waitForSelector("#blatt.offen #sterne"); assert.equal(await a.locator("#blatt output").textContent(), "4,5"); await tu(a, "zu");
+  await a.reload(); await a.waitForSelector(".karten"); await a.waitForTimeout(1200); assert.equal(await a.locator("#blatt.offen").count(), 0, "Weggeklicktes wird nicht noch einmal gefragt");
+  assert.deepEqual([...a.fehler, ...b.fehler], []);
+});
 test("kleines Handy und Neustart ohne Netz", async () => {
   const { fb, a } = await paar(); await fuelle(a, 6); await tu(a, "tab", '[data-s="heute"]'); await a.setViewportSize({ width: 375, height: 667 }); await bild(a, "17-klein");
   for (const s of ["liste", "gesehen", "heute"]) { await tu(a, "tab", `[data-s="${s}"]`); assert.equal(await a.evaluate(() => document.querySelector(".seite").scrollWidth > document.querySelector(".seite").clientWidth + 1 && !document.querySelector(".start")), false); }

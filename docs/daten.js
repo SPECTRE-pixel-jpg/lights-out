@@ -3,6 +3,7 @@
 //   t/<id>/drin     {an, von, seit}
 //   t/<id>/stand    Film: Minute, Serie: Zahl der gesehenen Folgen
 //   t/<id>/gesehen  "JJJJ-MM-TT" oder null
+//   t/<id>/note/<uid>  Bewertung in halben Sternen, 1 bis 10, oder null
 //   name/<uid>, tmdb, dienste, runde {id, ids, von, filter}, r/<runde>/<uid> "1011"
 
 export const wert = (z, k) => z[k]?.[0];
@@ -45,6 +46,32 @@ export const geschaute = (z) => titelListe(z).filter((t) => t.gesehen).sort((a, 
 
 // filter = {art: "film" | "serie" | null, max: Minuten | null}; unbekannte Laufzeit fällt beim Laufzeitfilter heraus
 export const filtere = (liste, f) => liste.filter((t) => (!f.art || t.art === f.art) && (!f.max || (t.min > 0 && t.min < f.max)));
+
+// Bewertung einer Person. Nach einem Handywechsel hat sie eine neue Kennung, deshalb zählen auch frühere mit demselben Namen
+export function noteVon(z, id, uid, andere) {
+  if (!uid) return null;
+  const gleich = (n) => String(n ?? "").trim().toLowerCase(), name = gleich(wert(z, `name/${uid}`));
+  let e = z[`t/${id}/note/${uid}`];
+  for (const k of Object.keys(z)) if (name && k.startsWith("name/")) {
+    const u = k.slice(5), x = z[`t/${id}/note/${u}`];
+    if (x && u !== uid && u !== andere && gleich(z[k][0]) === name && (!e || x[1] > e[1])) e = x;
+  }
+  const n = e?.[0];
+  return Number.isInteger(n) && n >= 1 && n <= 10 ? n : null;
+}
+const mittel = (l) => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+export const schnitt = (z, id, ich, andere) => mittel([noteVon(z, id, ich, andere), noteVon(z, id, andere, ich)].filter(Boolean));
+// Zahlen für den Reiter Statistik; heute = "JJJJ-MM-TT"
+export function statistik(z, ich, andere, heute, monate = 6) {
+  const alle = geschaute(z), filme = alle.filter((t) => t.art === "film"), [j, m] = heute.split("-").map(Number);
+  const je = (uid, fremd) => mittel(filme.map((t) => noteVon(z, t.id, uid, fremd)).filter(Boolean));
+  return {
+    filme: filme.length, serien: alle.length - filme.length,
+    note: mittel(filme.map((t) => schnitt(z, t.id, ich, andere)).filter(Boolean)), ich: je(ich, andere), andere: je(andere, ich),
+    monate: Array.from({ length: monate }, (_, i) => { const k = new Date(Date.UTC(j, m - monate + i, 1)).toISOString().slice(0, 7); return { monat: k, n: filme.filter((t) => t.gesehen.startsWith(k)).length }; }),
+    beste: alle.map((t) => ({ ...t, note: schnitt(z, t.id, ich, andere) })).filter((t) => t.note).sort((a, b) => b.note - a.note).slice(0, 3)
+  };
+}
 
 export const folgenZahl = (t) => (t.staffeln || []).reduce((s, x) => s + x.n, 0);
 export function anteil(t) {

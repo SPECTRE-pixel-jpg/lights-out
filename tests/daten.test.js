@@ -48,3 +48,18 @@ test("Verschlüsselung: nur mit dem richtigen Code lesbar", async () => {
   assert.deepEqual(await k.entschluessele(a.schluessel, p), { t: "Ä😀" });
   await assert.rejects(k.entschluessele(b.schluessel, p));
 });
+
+test("Bewertungen: gültig, nach Handywechsel noch da, Statistik", () => {
+  const z = {}, s = (k, w, t) => d.setze(z, k, w, t);
+  s("name/a", "Anna"); s("name/b", "Ben"); s("name/alt", "ben ");
+  const film = (id, tag, art = "film") => { s(`t/${id}/info`, { art, titel: id }); s(`t/${id}/drin`, { an: true, seit: 1 }); s(`t/${id}/gesehen`, tag); };
+  film("movie-1", "2026-12-05"); film("movie-2", "2026-12-20"); film("movie-3", "2026-10-31"); film("movie-4", "2025-12-31"); film("tv-1", "2026-12-01", "serie");
+  s("t/movie-1/note/a", 8); s("t/movie-1/note/alt", 5, 10); s("t/movie-2/note/a", 10); s("t/movie-3/note/a", 99); s("t/tv-1/note/b", 10);
+  assert.equal(d.noteVon(z, "movie-1", "b", "a"), 5); assert.equal(d.noteVon(z, "movie-3", "a", "b"), null); assert.equal(d.noteVon(z, "movie-1", undefined, "a"), null);
+  const x = d.statistik(z, "a", "b", "2026-12-23");
+  assert.deepEqual([x.filme, x.serien, x.note, x.ich, x.andere], [4, 1, 8.25, 9, 5]);
+  assert.deepEqual(x.monate.map((m) => [m.monat, m.n]), [["2026-07", 0], ["2026-08", 0], ["2026-09", 0], ["2026-10", 1], ["2026-11", 0], ["2026-12", 2]]);
+  assert.deepEqual(x.beste.map((t) => t.note), [10, 10, 6.5]);
+  s("t/movie-1/note/b", null, Date.now() + 5); assert.equal(d.noteVon(z, "movie-1", "b", "a"), null);
+  assert.equal(d.statistik({}, "a", undefined, "2026-01-02").note, null); assert.equal(d.statistik({}, "a", undefined, "2026-01-02").monate[0].monat, "2025-08");
+});

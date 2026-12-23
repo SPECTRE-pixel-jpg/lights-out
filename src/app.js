@@ -50,6 +50,9 @@ function wieWeit(t) {
 }
 const eckdaten = (t) => [t.jahr, t.art === "serie" ? (t.staffeln?.length ? mehrzahl(t.staffeln.length, "Staffel", "Staffeln") : "Serie") : t.min && dauer(t.min)].filter(Boolean).join(" · ");
 const chips = () => `<div class="chips quer">${[["art", "film", "Filme"], ["art", "serie", "Serien"], ["max", 90, "Unter 90 min"], ["max", 120, "Unter 2 h"]].map(([k, w, n]) => `<button data-tu="filter" data-k="${k}" data-w="${w}" class="${S.filter[k] === w ? "an" : ""}" aria-pressed="${S.filter[k] === w}">${n}</button>`).join("")}</div>`;
+const punkte = (n) => (n / 2).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const sterne = (n) => `<span class="sterne" style="--v:${(n || 0) * 10}%" role="img" aria-label="${n ? `${punkte(n)} von 5 Sternen` : "Keine Bewertung"}"></span>`;
+const meineNote = (id) => D.noteVon(z(), id, A.ich(), A.andere()), ihreNote = (id) => D.noteVon(z(), id, A.andere(), A.ich());
 const auswahl = () => D.filtere(D.offene(z()), S.filter);
 
 let meldeUhr;
@@ -94,10 +97,11 @@ const SEITEN = {
   },
   gesehen() {
     let monat = "";
-    const l = D.geschaute(z());
-    return `<div class="seite auf"><div class="titelzeile"><h1 class="t">Gesehen</h1>${l.length ? `<span class="leise zahl">${l.length}</span>` : ""}</div>${l.length ? l.map((t, i) => {
+    const l = D.geschaute(z()), stat = l.length > 0 && S.reiter === "statistik";
+    return `<div class="seite auf"><div class="titelzeile"><h1 class="t">Gesehen</h1>${l.length ? `<span class="leise zahl">${l.length}</span>` : ""}</div>${l.length ? `<div class="reiter" style="--i:1;--r:${stat ? 1 : 0}">${[["verlauf", "Verlauf"], ["statistik", "Statistik"]].map(([k, n]) => `<button data-tu="reiter" data-w="${k}" aria-pressed="${stat === (k === "statistik")}">${n}</button>`).join("")}</div>` : ""}${stat ? statistikTeil() : l.length ? l.map((t, i) => {
+      const note = D.schnitt(z(), t.id, A.ich(), A.andere());
       const m = datum(t.gesehen, { month: "long", year: "numeric" });
-      return (m !== monat ? `<h2 class="monat" style="--i:${Math.min(i, 8)}">${monat = m}</h2>` : "") + `<button class="tag" data-tu="film" data-id="${t.id}" style="--i:${Math.min(i + 1, 9)}">${plakat(t, 185)}<span><span class="t">${esc(t.titel)}</span><span class="leise">${datum(t.gesehen, { weekday: "short", day: "numeric", month: "short" })}</span></span></button>`;
+      return (m !== monat ? `<h2 class="monat" style="--i:${Math.min(i, 8)}">${monat = m}</h2>` : "") + `<button class="tag" data-tu="film" data-id="${t.id}" style="--i:${Math.min(i + 1, 9)}">${plakat(t, 185)}<span><span class="t">${esc(t.titel)}</span><span class="leise">${datum(t.gesehen, { weekday: "short", day: "numeric", month: "short" })}</span></span>${note ? `<span class="note zahl"><i class="stern"></i>${punkte(note)}</span>` : ""}</button>`;
     }).join("") : `<div class="leer">${KEGEL_KLEIN}<h2 class="t">Noch nichts gesehen</h2></div>`}</div>`;
   },
   film() {
@@ -107,8 +111,7 @@ const SEITEN = {
     const dienste = d?.dienste ? [...d.dienste].sort((a, b) => eigene.includes(b.id) - eigene.includes(a.id)) : [];
     return `<div class="seite film" style="${S.ton.has(t.id) ? `--ton:${S.ton.get(t.id)}` : ""}"><div class="kopf">${plakat(t, 780)}</div><div class="rumpf auf"><h1 class="t name">${esc(t.titel)}</h1>
     <div class="eck leise" style="--i:1">${[eckdaten(t), d?.fsk && `ab ${d.fsk}`, ...(d?.genres || []).map(esc), t.von && name(t.von) && `von ${esc(name(t.von))}`].filter(Boolean).join(" · ")}</div>
-    ${d?.text ? `<p class="kurz" data-tu="lang" style="--i:2">${esc(d.text)}</p>` : ""}
-    ${t.gesehen ? `<label class="datum" style="--i:3"><span>Gesehen am</span><input type="date" id="gesehenam" value="${t.gesehen}" max="${heuteTag()}"></label><button class="gross still" data-tu="zurueckliste" style="--i:4">Zurück auf die Liste</button>` : t.art === "serie" ? serienTeil(t) : filmTeil(t)}
+    ${t.gesehen ? `${notenTeil(t)}<label class="datum" style="--i:3"><span>Gesehen am</span><input type="date" id="gesehenam" value="${t.gesehen}" max="${heuteTag()}"></label><button class="gross still" data-tu="zurueckliste" style="--i:4">Zurück auf die Liste</button>` : t.art === "serie" ? serienTeil(t) : filmTeil(t)}
     ${d?.dienste ? `<h3>Läuft bei</h3>${dienste.length ? `<div class="dienste">${dienste.map((p) => `<span class="dienst ${eigene.includes(p.id) ? "an" : ""}">${p.logo ? `<img crossorigin="anonymous" src="${esc(T.bildUrl(p.logo, 92))}" alt="">` : ""}${esc(p.name)}</span>`).join("")}</div>` : '<span class="leise">In keinem Abo</span>'}` : ""}
     ${d?.leute.length ? `<h3>Besetzung</h3><div class="leute quer">${d.leute.map((p) => `<div>${p.bild ? `<img class="kopfbild" loading="lazy" crossorigin="anonymous" src="${esc(T.bildUrl(p.bild, 185))}" alt="">` : `<span class="kopfbild">${esc([...p.name][0])}</span>`}${esc(p.name)}${p.rolle ? `<small>${esc(p.rolle)}</small>` : ""}</div>`).join("")}</div>` : ""}
     ${t.id.startsWith("hand-") ? `<button class="gross still" style="margin-top:12px" data-tu="zuordnen">Poster und Infos suchen</button>` : ""}<button class="weg-knopf" data-tu="entfernen" data-id="${t.id}">Entfernen</button></div></div><button class="rund glas fest links" data-tu="zurueck" aria-label="Zurück">${zeichen("links")}</button>`;
@@ -135,6 +138,16 @@ const SEITEN = {
     return `<div class="seite spiel zufall"><div class="licht"></div><div class="oben"><button class="rund glas" data-tu="zurueck" aria-label="Beenden">${zeichen("x")}</button>${chips()}</div><div class="trommel"><div class="band"></div></div><div class="unter"></div><div class="fuss"><button class="gross still" data-tu="drehen">Nochmal</button><button class="gross" data-tu="nimm">Schauen wir</button></div></div>`;
   }
 };
+const personNote = (uid, n, meins) => `<${meins ? 'button data-tu="bewerten"' : "div"} class="urteil"><i class="kreis">${esc([...name(uid)][0]?.toUpperCase())}</i><span class="wer">${esc(name(uid))}</span>${n ? `<b class="zahl">${punkte(n)}</b>${sterne(n)}` : `<b class="offen">${meins ? "Bewerten" : "Noch offen"}</b>${sterne(0)}`}</${meins ? "button" : "div"}>`;
+const notenTeil = (t) => `<div class="urteile" style="--i:2">${personNote(A.ich(), meineNote(t.id), true)}${A.andere() ? personNote(A.andere(), ihreNote(t.id)) : ""}</div>`;
+function statistikTeil() {
+  const s = D.statistik(z(), A.ich(), A.andere(), heuteTag()), max = Math.max(1, ...s.monate.map((m) => m.n)), voll = (m) => datum(`${m}-01`, { month: "long", year: "numeric" });
+  const zeile = (uid, n) => `<div class="schnitt"><i class="kreis">${esc([...name(uid)][0]?.toUpperCase())}</i><span>${esc(name(uid))}</span>${sterne(n)}<b class="zahl">${n ? punkte(n) : "–"}</b></div>`;
+  return `<div class="kacheln" style="--i:2"><div><b class="zahl">${s.filme}</b><span>${s.filme === 1 ? "Film" : "Filme"} insgesamt</span>${s.serien ? `<small>und ${mehrzahl(s.serien, "Serie", "Serien")}</small>` : ""}</div><div><b class="zahl">${s.note ? punkte(s.note) : "–"}</b><span>Ø Bewertung</span>${sterne(s.note)}</div></div>
+  <div class="tafel" style="--i:3"><h2>Filme pro Monat</h2><ol class="saeulen">${s.monate.map((m, i) => `<li aria-label="${voll(m.monat)}: ${mehrzahl(m.n, "Film", "Filme")}"><b class="zahl">${m.n || ""}</b><i style="height:${m.n / max * 112}px;--k:${i}"></i><span>${datum(`${m.monat}-01`, { month: "short" }).replace(".", "").slice(0, 3)}</span></li>`).join("")}</ol></div>
+  <div class="tafel" style="--i:4"><h2>Im Schnitt</h2>${zeile(A.ich(), s.ich)}${A.andere() ? zeile(A.andere(), s.andere) : ""}</div>
+  ${s.beste.length ? `<div style="--i:5"><h2 class="monat">Am besten bewertet</h2><div class="beste">${s.beste.map((t) => `<button data-tu="film" data-id="${t.id}">${plakat(t, 342)}<span class="note zahl"><i class="stern"></i>${punkte(t.note)}</span></button>`).join("")}</div></div>` : ""}`;
+}
 const filmTeil = (t) => `<div class="schieber" style="--i:3"><div class="zeile"><span>Aufgehört bei</span><span class="leise zahl">${t.min ? uhr(t.min) : ""}</span></div><output class="zahl">${uhr(t.stand)}</output><input type="range" id="stelle" min="0" max="${t.min || 240}" value="${t.stand}" style="--p:${t.stand / (t.min || 240) * 100}%" aria-label="Aufgehört bei Minute"></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Gesehen</button>`;
 function serienTeil(t) {
   const n = D.naechsteFolge(t);
@@ -390,6 +403,7 @@ function ersetze(alt, info) {
     s(`t/${alt}/drin`, { ...drin, an: false });
     if (da?.an) return;
     s(`t/${info.id}/info`, info); s(`t/${info.id}/drin`, drin); s(`t/${info.id}/stand`, t.stand); s(`t/${info.id}/gesehen`, t.gesehen);
+    for (const k of Object.keys(z()).filter((x) => x.startsWith(`t/${alt}/note/`))) s(k.replace(alt, info.id), D.wert(z(), k));
   });
   T.einzelheiten(info.id, info).then((d) => { S.details.set(info.id, d); A.aendere((s) => s(`t/${info.id}/info`, d.info)); neuZeichnen(); }).catch(() => {});
 }
@@ -474,6 +488,7 @@ function drehe() {
 // ---------- Blätter ----------
 const kopf = (t) => `<div class="titelzeile"><h2 class="t">${t}</h2><button class="rund" data-tu="zu" aria-label="Schließen">${zeichen("x")}</button></div>`;
 const BLAETTER = {
+  bewerten: () => { const { t, n } = S.urteil; return `${kopf("Wie war’s?")}<div class="bewertet">${plakat(t, 185)}<span class="t">${esc(t.titel)}</span></div><output class="zahl">${n ? punkte(n) : "–"}</output><div class="sterne wahl" id="sterne" role="slider" tabindex="0" aria-label="Deine Bewertung" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${n}" aria-valuetext="${punkte(n)} von 5 Sternen" style="--v:${n * 10}%"></div><button class="gross" data-tu="note" ${n ? "" : "disabled"}>Speichern</button>`; },
   neu: () => `<div class="such"><label class="feld">${zeichen("lupe")}<input id="suche" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Film oder Serie" aria-label="Film oder Serie suchen"></label><button class="rund" data-tu="zu" aria-label="Schließen">${zeichen("x")}</button></div><div id="funde"></div>`,
   runde: () => { const n = auswahl().length; return `${kopf("Neue Runde")}${chips()}<button class="gross" data-tu="runde" ${n ? "" : "disabled"}>${n ? `Mit ${mehrzahl(n, "Titel", "Titeln")} starten` : "Kein Titel passt"}</button>`; },
   wir: () => `${kopf("Wir zwei")}<div style="margin-top:14px"><div class="person"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i><span>${esc(name(A.ich()))}</span></div>${A.andere() ? `<div class="person"><i>${esc([...name(A.andere())][0]?.toUpperCase())}</i><span>${esc(name(A.andere()))}</span><button data-tu="platz">Platz freigeben</button></div>` : ""}</div>
@@ -491,12 +506,45 @@ function oeffneBlatt(b) {
   if (b === "neu") { $("#suche").focus({ preventScroll: true }); suche(""); }
   if (b === "wir" && T.bereit()) zeigeDienste();
 }
+// ---------- Bewerten ----------
+const SPAETER = "lightsout-spaeter";
+const spaeter = () => { try { return JSON.parse(localStorage.getItem(SPAETER)) || []; } catch { return []; } };
+function bewerte(id, danach) {
+  S.urteil = { t: D.titelVon(z(), id), n: meineNote(id) || 0, danach };
+  oeffneBlatt("bewerten");
+}
+// Hat die andere Person etwas als gesehen eingetragen, wird beim Öffnen der App einmal nach der eigenen Bewertung gefragt
+function frageNach() {
+  if (S.blatt || !TABS.includes(S.seite) || wisch || zug || $(".flieger")) return;
+  const ab = Date.now() - 14 * 864e5, nein = spaeter(), t = D.geschaute(z()).find((x) => Date.parse(x.gesehen) > ab && !meineNote(x.id) && !nein.includes(x.id));
+  if (t) bewerte(t.id);
+}
+const sternFeder = feder((v) => $("#sterne")?.style.setProperty("--v", `${v}%`), .2);
+function setzeNote(n) {
+  const w = $("#sterne"), u = S.urteil;
+  n = enge(n, 0, 10);
+  if (!w || n === u.n) return;
+  u.n = n;
+  $("output", blatt).textContent = n ? punkte(n) : "–";
+  w.setAttribute("aria-valuenow", n); w.setAttribute("aria-valuetext", `${punkte(n)} von 5 Sternen`);
+  $('[data-tu="note"]', blatt).disabled = !n && !meineNote(u.t.id);
+  sternFeder.zu(n * 10, 700, 38);
+}
+let sternZug = null;
+const sternBei = (e) => { const r = $("#sterne").getBoundingClientRect(); setzeNote(Math.ceil((e.clientX - r.left) / r.width * 10)); };
+blatt.addEventListener("pointerdown", (e) => { const w = e.target.closest("#sterne"); if (!w || !e.isPrimary) return; sternZug = e.pointerId; w.setPointerCapture(sternZug); sternFeder.setz(S.urteil.n * 10); sternBei(e); });
+blatt.addEventListener("pointermove", (e) => { if (e.pointerId === sternZug) sternBei(e); });
+for (const a of ["pointerup", "pointercancel"]) blatt.addEventListener(a, (e) => { if (e.pointerId === sternZug) sternZug = null; });
+
 function schliesse() {
   if (!S.blatt) return;
+  const u = S.blatt === "bewerten" && S.urteil;
+  if (u && !meineNote(u.t.id)) localStorage.setItem(SPAETER, JSON.stringify([...new Set([...spaeter(), u.t.id])].slice(-300)));
   S.blatt = null; S.ersetze = null;
   document.activeElement?.blur?.();
   blatt.classList.remove("offen"); blatt.inert = true; schleier.classList.remove("an");
   neuZeichnen(); S.fokus?.isConnected && S.fokus.focus({ preventScroll: true });
+  if (u) { sternZug = null; u.danach?.(); }
 }
 
 let suchNr = 0, suchUhr;
@@ -545,15 +593,17 @@ const TU = {
     if (S.blatt === "runde") { const l = $(".quer", blatt).scrollLeft; blatt.innerHTML = BLAETTER.runde(); $(".quer", blatt).scrollLeft = l; }
     else if (S.seite === "zufall") { const c = $(".chips", seite), l = c.scrollLeft; c.outerHTML = chips(); $(".chips", seite).scrollLeft = l; drehe(); } else zeichne(true);
   },
-  lang: (b) => b.classList.toggle("kurz"),
   staffel: (b) => { S.staffel = Number(b.dataset.nr); S.frisch = false; zeichne(true); if (T.kennt(S.film)) ladeFolgen(S.film, S.staffel, true).catch(() => {}); },
   folgen: (b) => { const n = Number(b.dataset.n); S.frisch = n > D.titelVon(z(), S.film).stand; if (b.classList.contains("gross")) S.staffel = null; A.aendere((s) => s(`t/${S.film}/stand`, n)); zeichne(true); S.frisch = false; },
   gesehen: () => {
     const id = S.film, t = D.titelVon(z(), id);
     A.aendere((s) => s(`t/${id}/gesehen`, heuteTag()));
     zeichne(true);
-    melde(`${t.titel} ist bei Gesehen`, "Rückgängig", () => { A.aendere((s) => s(`t/${id}/gesehen`, null)); neuZeichnen(); });
+    bewerte(id, () => melde(`${t.titel} ist bei Gesehen`, "Rückgängig", () => { A.aendere((s) => s(`t/${id}/gesehen`, null)); neuZeichnen(); }));
   },
+  bewerten: () => bewerte(S.film),
+  note: () => { const { t, n } = S.urteil; A.aendere((s) => s(`t/${t.id}/note/${A.ich()}`, n || null)); schliesse(); },
+  reiter: (b) => { S.reiter = b.dataset.w; zeichne(true); $(".seite", seite).scrollTop = 0; $(".reiter", seite).style.setProperty("--r", S.reiter === "statistik" ? 1 : 0); $(".saeulen", seite)?.classList.add("waechst"); },
   zurueckliste: () => { A.aendere((s) => { s(`t/${S.film}/gesehen`, null); s(`t/${S.film}/stand`, 0); }); zeichne(true); },
   entfernen: (b) => { entferne(b.dataset.id); history.back(); },
   urteil: (b) => urteile(b.dataset.w === "1"),
@@ -590,6 +640,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "name") TU["ein-weiter"]();
   if (e.key === "Enter" && e.target.id === "code") $('[data-tu="ein-bei"]').click();
   if (e.key === "Enter" && e.target.id === "suche") e.target.blur();
+  if (e.target.id === "sterne") { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); setzeNote(S.urteil.n + d); } if (e.key === "Enter" && S.urteil.n) TU.note(); }
   if (S.seite === "wischen" && !S.blatt && (e.key === "ArrowLeft" || e.key === "ArrowRight")) urteile(e.key === "ArrowRight");
 });
 document.addEventListener("input", (e) => {
@@ -639,14 +690,14 @@ function plane() {
   if (!A.L.raum || document.hidden) return;
   takt = setTimeout(async () => { await A.gleicheAb(); plane(); }, S.seite === "wischen" ? 2000 : S.seite === "heute" ? 6000 : 20000);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && A.L.raum) A.gleicheAb().then(plane); else plane(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && A.L.raum) A.gleicheAb().then(() => { plane(); frageNach(); }); else plane(); });
 addEventListener("online", () => A.gleicheAb());
 
 function los() {
   T.nutze(D.wert(z(), "tmdb"));
   S.rollen = {};
   geh("heute");
-  A.gleicheAb().then(fuelleNach);
+  A.gleicheAb().then(() => { frageNach(); fuelleNach(); });
 }
 history.replaceState(null, "");
 if (A.L.raum) los(); else geh("einrichten");

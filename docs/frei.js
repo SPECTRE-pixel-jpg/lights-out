@@ -65,29 +65,19 @@ async function eintrag(p, w) {
   const r = await wiki(WD, { action: "query", list: "search", srsearch: `haswbstatement:${p}=${w}`, srlimit: "1", srprop: "" }), id = r.query.search[0]?.title;
   return id ? (await objekte([id], "labels|claims|sitelinks"))[id] : null;
 }
-async function anriss(e) {
-  for (const s of ["de", "en"]) {
-    const t = e?.sitelinks?.[`${s}wiki`]?.title;
-    if (!t) continue;
-    const r = await wiki(`https://${s}.wikipedia.org/w/api.php`, { action: "query", titles: t, prop: "extracts", exintro: "1", explaintext: "1", exsentences: "4" });
-    const x = r.query.pages[0]?.extract?.replace(/\s+/g, " ").trim();
-    if (x) return x;
-  }
-  return "";
-}
 export async function einzelheiten(id, info) {
   const nr = id.split("-")[1];
   if (id.startsWith("tvm-")) {
     const s = await json(`${MAZE}shows/${nr}?embed[]=cast&embed[]=episodes`), zahl = new Map();
     for (const f of s._embedded.episodes) if (f.season > 0 && f.type === "regular") zahl.set(f.season, (zahl.get(f.season) || 0) + 1);
     const e = s.externals?.imdb ? await eintrag("P345", s.externals.imdb).catch(() => null) : null, { beliebt, ...neu } = serie(s);
-    return { info: { ...neu, titel: e?.labels?.de?.value || neu.titel, staffeln: [...zahl].map(([n, k]) => ({ nr: n, n: k })) }, text: await anriss(e).catch(() => ""), genres: [], fsk: null, dienste: null, leute: s._embedded.cast.slice(0, 10).map((c) => ({ name: c.person.name, rolle: c.character?.name || "", bild: c.person.image?.medium || null })) };
+    return { info: { ...neu, titel: e?.labels?.de?.value || neu.titel, staffeln: [...zahl].map(([n, k]) => ({ nr: n, n: k })) }, genres: [], fsk: null, dienste: null, leute: s._embedded.cast.slice(0, 10).map((c) => ({ name: c.person.name, rolle: c.character?.name || "", bild: c.person.image?.medium || null })) };
   }
   const e = await eintrag("P4947", nr);
   if (!e) throw new Error("unbekannt");
   const en = e.sitelinks?.enwiki?.title, wer = werte(e, "P161").slice(0, 10).map((x) => x.id), was = werte(e, "P136").slice(0, 2).map((x) => x.id), ab = werte(e, "P1981").map((x) => x.id);
-  const [bilder, namen, text] = await Promise.all([info?.poster ? new Map() : plakate(en ? [en] : []).catch(() => new Map()), objekte([...wer, ...was, ...ab].slice(0, 50), "labels").catch(() => ({})), anriss(e).catch(() => "")]);
+  const [bilder, namen] = await Promise.all([info?.poster ? new Map() : plakate(en ? [en] : []).catch(() => new Map()), objekte([...wer, ...was, ...ab].slice(0, 50), "labels").catch(() => ({}))]);
   const fsk = ab.map((i) => label(namen[i]).match(/\d+/)?.[0]).filter(Boolean)[0] || null;
-  return { info: { id, art: "film", titel: label(e) || info?.titel, jahr: jahrVon(e), poster: info?.poster || bilder.get(en) || null, min: minuten(e) || info?.min || null }, text, genres: was.map((i) => label(namen[i])).filter(Boolean), fsk, dienste: null, leute: wer.map((i) => ({ name: label(namen[i]), rolle: "", bild: null })).filter((p) => p.name) };
+  return { info: { id, art: "film", titel: label(e) || info?.titel, jahr: jahrVon(e), poster: info?.poster || bilder.get(en) || null, min: minuten(e) || info?.min || null }, genres: was.map((i) => label(namen[i])).filter(Boolean), fsk, dienste: null, leute: wer.map((i) => ({ name: label(namen[i]), rolle: "", bild: null })).filter((p) => p.name) };
 }
 export const folgen = async (id, nr) => (await json(`${MAZE}shows/${id.split("-")[1]}?embed[]=cast&embed[]=episodes`))._embedded.episodes.filter((f) => f.season === nr && f.type === "regular").map((f) => f.name);

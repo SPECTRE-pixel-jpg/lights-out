@@ -40,7 +40,7 @@ export async function einzelheiten(id) {
   const dienste = new Map([...(de.flatrate || []), ...(de.free || []), ...(de.ads || [])].map((p) => [p.provider_id, { id: p.provider_id, name: p.provider_name, logo: p.logo_path }]));
   return {
     info: { ...kurz({ ...d, media_type: art }), min: (tv ? d.episode_run_time?.[0] || d.last_episode_to_air?.runtime : d.runtime) || null, ...(tv && { staffeln: d.seasons.filter((s) => s.season_number > 0 && s.episode_count > 0).map((s) => ({ nr: s.season_number, n: s.episode_count })) }) },
-    text: d.overview || "", genres: (d.genres || []).slice(0, 2).map((g) => g.name), fsk: /^\d+$/.test(fsk || "") ? fsk : null, dienste: [...dienste.values()],
+    genres: (d.genres || []).slice(0, 2).map((g) => g.name), fsk: /^\d+$/.test(fsk || "") ? fsk : null, dienste: [...dienste.values()],
     leute: (d.credits?.cast || []).slice(0, 10).map((p) => ({ name: p.name, rolle: p.character || p.roles?.[0]?.character || "", bild: p.profile_path }))
   };
 }
