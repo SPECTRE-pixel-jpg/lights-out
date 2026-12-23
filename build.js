@@ -3,7 +3,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { chromium } from "playwright";
 
-const DATEIEN = ["index.html", "stil.css", "app.js", "daten.js", "krypto.js", "wolke.js", "abgleich.js", "tmdb.js", "konfig.js"];
+const DATEIEN = ["index.html", "stil.css", "app.js", "daten.js", "krypto.js", "wolke.js", "abgleich.js", "tmdb.js", "frei.js", "quelle.js", "konfig.js"];
 fs.rmSync("docs", { recursive: true, force: true });
 fs.mkdirSync("docs/icons", { recursive: true });
 for (const d of DATEIEN) fs.copyFileSync("src/" + d, "docs/" + d);

@@ -1,12 +1,12 @@
 import * as D from "./daten.js";
 import * as A from "./abgleich.js";
-import * as T from "./tmdb.js";
+import * as T from "./quelle.js";
 import { leseCode, schreibeCode } from "./krypto.js";
 import { FIREBASE, VERSION } from "./konfig.js";
 
 const $ = (s, w = document) => w.querySelector(s);
 const seite = $("#seite"), leiste = $("#leiste"), blatt = $("#blatt"), schleier = $("#schleier"), meldung = $("#meldung");
-const S = { seite: "", film: null, filter: { art: null, max: null }, rollen: {}, blatt: null, ein: {}, details: new Map(), folgen: new Map(), ton: new Map(), staffel: null };
+const S = { seite: "", film: null, filter: { art: null, max: null }, rollen: {}, blatt: null, ein: {}, details: new Map(), folgen: new Map(), ton: new Map(), versucht: new Set(), staffel: null };
 const TABS = ["heute", "liste", "gesehen"];
 const ruhig = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 const z = () => A.L.z;
@@ -94,14 +94,14 @@ const SEITEN = {
     const t = D.titelVon(z(), S.film);
     if (!t) return SEITEN.liste();
     const d = S.details.get(t.id), eigene = D.wert(z(), "dienste") || [];
-    const dienste = d ? [...d.dienste].sort((a, b) => eigene.includes(b.id) - eigene.includes(a.id)) : [];
+    const dienste = d?.dienste ? [...d.dienste].sort((a, b) => eigene.includes(b.id) - eigene.includes(a.id)) : [];
     return `<div class="seite film" style="${S.ton.has(t.id) ? `--ton:${S.ton.get(t.id)}` : ""}"><div class="kopf">${plakat(t, 780)}</div><div class="rumpf auf"><h1 class="t name">${esc(t.titel)}</h1>
     <div class="eck leise" style="--i:1">${[eckdaten(t), d?.fsk && `ab ${d.fsk}`, ...(d?.genres || []).map(esc), t.von && name(t.von) && `von ${esc(name(t.von))}`].filter(Boolean).join(" · ")}</div>
     ${d?.text ? `<p class="kurz" data-tu="lang" style="--i:2">${esc(d.text)}</p>` : ""}
     ${t.gesehen ? `<label class="datum" style="--i:3"><span>Gesehen am</span><input type="date" id="gesehenam" value="${t.gesehen}" max="${heuteTag()}"></label><button class="gross still" data-tu="zurueckliste" style="--i:4">Zurück auf die Liste</button>` : t.art === "serie" ? serienTeil(t) : filmTeil(t)}
-    ${d ? `<h3>Läuft bei</h3>${dienste.length ? `<div class="dienste">${dienste.map((p) => `<span class="dienst ${eigene.includes(p.id) ? "an" : ""}">${p.logo ? `<img crossorigin="anonymous" src="${esc(T.bildUrl(p.logo, 92))}" alt="">` : ""}${esc(p.name)}</span>`).join("")}</div>` : '<span class="leise">In keinem Abo</span>'}` : ""}
-    ${d?.leute.length ? `<h3>Besetzung</h3><div class="leute quer">${d.leute.map((p) => `<div>${p.bild ? `<img class="kopfbild" loading="lazy" crossorigin="anonymous" src="${esc(T.bildUrl(p.bild, 185))}" alt="">` : `<span class="kopfbild">${esc([...p.name][0])}</span>`}${esc(p.name)}<small>${esc(p.rolle)}</small></div>`).join("")}</div>` : ""}
-    <button class="weg-knopf" data-tu="entfernen" data-id="${t.id}">Entfernen</button></div></div><button class="rund glas fest links" data-tu="zurueck" aria-label="Zurück">${zeichen("links")}</button>`;
+    ${d?.dienste ? `<h3>Läuft bei</h3>${dienste.length ? `<div class="dienste">${dienste.map((p) => `<span class="dienst ${eigene.includes(p.id) ? "an" : ""}">${p.logo ? `<img crossorigin="anonymous" src="${esc(T.bildUrl(p.logo, 92))}" alt="">` : ""}${esc(p.name)}</span>`).join("")}</div>` : '<span class="leise">In keinem Abo</span>'}` : ""}
+    ${d?.leute.length ? `<h3>Besetzung</h3><div class="leute quer">${d.leute.map((p) => `<div>${p.bild ? `<img class="kopfbild" loading="lazy" crossorigin="anonymous" src="${esc(T.bildUrl(p.bild, 185))}" alt="">` : `<span class="kopfbild">${esc([...p.name][0])}</span>`}${esc(p.name)}${p.rolle ? `<small>${esc(p.rolle)}</small>` : ""}</div>`).join("")}</div>` : ""}
+    ${t.id.startsWith("hand-") ? `<button class="gross still" style="margin-top:12px" data-tu="zuordnen">Poster und Infos suchen</button>` : ""}<button class="weg-knopf" data-tu="entfernen" data-id="${t.id}">Entfernen</button></div></div><button class="rund glas fest links" data-tu="zurueck" aria-label="Zurück">${zeichen("links")}</button>`;
   },
   wischen() {
     const r = S.runde = D.rundeVon(z(), A.ich(), A.andere());
@@ -189,9 +189,9 @@ function oeffne(id, von) {
 async function ladeFilm(id) {
   const t = D.titelVon(z(), id);
   ladeTon(t);
-  if (!T.bereit() || id.startsWith("hand-")) return;
+  if (!T.kennt(id)) return;
   try {
-    const d = await T.einzelheiten(id), neu = !S.details.has(id);
+    const d = await T.einzelheiten(id, D.wert(z(), `t/${id}/info`)), neu = !S.details.has(id);
     S.details.set(id, d);
     const jetzt = D.wert(z(), `t/${id}/info`);
     if (jetzt && JSON.stringify([jetzt.min, jetzt.staffeln, jetzt.poster]) !== JSON.stringify([d.info.min, d.info.staffeln, d.info.poster])) A.aendere((s) => s(`t/${id}/info`, d.info));
@@ -240,7 +240,26 @@ function trageEin(info) {
     s(`t/${info.id}/drin`, { an: true, von: A.ich(), seit: Date.now() });
     if (alt) { s(`t/${info.id}/gesehen`, null); s(`t/${info.id}/stand`, 0); }
   });
-  if (!info.id.startsWith("hand-") && T.bereit()) T.einzelheiten(info.id).then((d) => { S.details.set(info.id, d); A.aendere((s) => s(`t/${info.id}/info`, d.info)); }).catch(() => {});
+  if (T.kennt(info.id)) T.einzelheiten(info.id, info).then((d) => { S.details.set(info.id, d); A.aendere((s) => s(`t/${info.id}/info`, d.info)); }).catch(() => {});
+}
+
+// Ersetzt einen von Hand eingetragenen Titel durch den echten; Stand, Datum und wer ihn eingetragen hat bleiben
+function ersetze(alt, info) {
+  const t = D.titelVon(z(), alt), drin = D.wert(z(), `t/${alt}/drin`), da = D.titelVon(z(), info.id);
+  if (!t?.an) return;
+  A.aendere((s) => {
+    s(`t/${alt}/drin`, { ...drin, an: false });
+    if (da?.an) return;
+    s(`t/${info.id}/info`, info); s(`t/${info.id}/drin`, drin); s(`t/${info.id}/stand`, t.stand); s(`t/${info.id}/gesehen`, t.gesehen);
+  });
+  T.einzelheiten(info.id, info).then((d) => { S.details.set(info.id, d); A.aendere((s) => s(`t/${info.id}/info`, d.info)); neuZeichnen(); }).catch(() => {});
+}
+async function fuelleNach() {
+  if (!navigator.onLine) return;
+  for (const t of D.titelListe(z()).filter((x) => x.id.startsWith("hand-") && !S.versucht.has(x.id))) {
+    S.versucht.add(t.id);
+    try { const f = await T.genau(t.titel, t.art); if (f && S.film !== t.id) { ersetze(t.id, f); neuZeichnen(); } } catch { S.versucht.delete(t.id); return; }
+  }
 }
 
 // ---------- Wischen ----------
@@ -320,8 +339,8 @@ const BLAETTER = {
   wir: () => `${kopf("Wir zwei")}<div style="margin-top:14px"><div class="person"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i><span>${esc(name(A.ich()))}</span></div>${A.andere() ? `<div class="person"><i>${esc([...name(A.andere())][0]?.toUpperCase())}</i><span>${esc(name(A.andere()))}</span><button data-tu="platz">Platz freigeben</button></div>` : ""}</div>
     ${A.andere() ? "" : codeTeil()}
     <h3>Eure Streamingdienste</h3><div id="dienste" class="dienste">${T.bereit() ? "" : '<span class="leise">Braucht den TMDB-Schlüssel</span>'}</div>
-    <h3>TMDB-Schlüssel</h3><label class="feld"><input id="tmdb" type="password" autocomplete="off" placeholder="${T.bereit() ? "Eingetragen" : "Einfügen"}" aria-label="TMDB-Schlüssel"></label><p class="fehler" style="color:var(--leise)"></p>
-    <div class="quellen">Lights Out ${VERSION}. This product uses the TMDB API but is not endorsed or certified by TMDB. Streamingangaben von JustWatch.</div>`
+    <h3>TMDB-Schlüssel (für Streamingdienste)</h3><label class="feld"><input id="tmdb" type="password" autocomplete="off" placeholder="${T.bereit() ? "Eingetragen" : "Einfügen"}" aria-label="TMDB-Schlüssel"></label><p class="fehler" style="color:var(--leise)"></p>
+    <div class="quellen">Lights Out ${VERSION}. This product uses the TMDB API but is not endorsed or certified by TMDB. Streamingangaben von JustWatch. Ohne Schlüssel kommen Filme aus Wikidata und Wikipedia und Serien von TVmaze (CC BY-SA).</div>`
 };
 function oeffneBlatt(b) {
   S.blatt = b; S.fokus = document.activeElement;
@@ -333,7 +352,7 @@ function oeffneBlatt(b) {
 }
 function schliesse() {
   if (!S.blatt) return;
-  S.blatt = null;
+  S.blatt = null; S.ersetze = null;
   document.activeElement?.blur?.();
   blatt.classList.remove("offen"); blatt.inert = true; schleier.classList.remove("an");
   neuZeichnen(); S.fokus?.isConnected && S.fokus.focus({ preventScroll: true });
@@ -344,7 +363,8 @@ const FUNDE = new Map();
 async function suche(q) {
   const nr = ++suchNr, ort = $("#funde");
   const hand = q ? `<div class="hinweis">„${esc(q)}“ selbst eintragen</div><div class="hand-ein"><button class="gross still" data-tu="hand" data-art="film">Als Film</button><button class="gross still" data-tu="hand" data-art="serie">Als Serie</button></div>` : "";
-  if (!T.bereit()) { ort.innerHTML = hand || `<button class="gross still" data-tu="blatt" data-b="wir">Poster und Suche einrichten</button>`; return; }
+  if (!q && !T.bereit()) { ort.innerHTML = `<div class="leer">${KEGEL_KLEIN}<h2 class="t">Was wollt ihr schauen?</h2></div>`; return; }
+  if (!ort.querySelector(".fund")) ort.innerHTML = '<div class="hinweis">Sucht …</div>';
   try {
     const l = await (q ? T.suche(q) : T.beliebt());
     if (nr !== suchNr || S.blatt !== "neu") return;
@@ -352,7 +372,7 @@ async function suche(q) {
     ort.innerHTML = (q ? "" : "<h3 style=\"margin-top:10px\">Gerade beliebt</h3>") + l.map((t) => {
       const da = D.titelVon(z(), t.id), drin = da?.an && !da.gesehen;
       return `<button class="fund ${drin ? "da" : ""}" data-tu="fund" data-id="${t.id}" aria-pressed="${!!drin}">${plakat(t, 185)}<span>${esc(t.titel)}<small>${[t.jahr, t.art === "serie" ? "Serie" : "Film", da?.an && da.gesehen && "schon gesehen"].filter(Boolean).join(" · ")}</small></span><i class="haken">${zeichen("ok")}</i></button>`;
-    }).join("") + hand;
+    }).join("") + (l.lueckenhaft ? '<div class="hinweis">Filme laden gerade nicht. Versuch es gleich noch einmal.</div>' : q && !l.length ? '<div class="hinweis">Nichts gefunden</div>' : "") + hand;
   } catch (e) {
     if (nr === suchNr && S.blatt === "neu") ort.innerHTML = `<div class="hinweis">${e.art === "schluessel" ? "Der TMDB-Schlüssel stimmt nicht" : "Gerade keine Verbindung zur Filmsuche"}</div>${hand}`;
   }
@@ -385,7 +405,7 @@ const TU = {
     else if (S.seite === "zufall") { const c = $(".chips", seite), l = c.scrollLeft; c.outerHTML = chips(); $(".chips", seite).scrollLeft = l; drehe(); } else zeichne(true);
   },
   lang: (b) => b.classList.toggle("kurz"),
-  staffel: (b) => { S.staffel = Number(b.dataset.nr); S.frisch = false; zeichne(true); if (T.bereit()) ladeFolgen(S.film, S.staffel, true).catch(() => {}); },
+  staffel: (b) => { S.staffel = Number(b.dataset.nr); S.frisch = false; zeichne(true); if (T.kennt(S.film)) ladeFolgen(S.film, S.staffel, true).catch(() => {}); },
   folgen: (b) => { const n = Number(b.dataset.n); S.frisch = n > D.titelVon(z(), S.film).stand; if (b.classList.contains("gross")) S.staffel = null; A.aendere((s) => s(`t/${S.film}/stand`, n)); zeichne(true); S.frisch = false; },
   gesehen: () => {
     const id = S.film, t = D.titelVon(z(), id);
@@ -401,10 +421,12 @@ const TU = {
   nimm: () => S.los && oeffne(S.los, null),
   fund: (b) => {
     const t = FUNDE.get(b.dataset.id), da = D.titelVon(z(), t.id);
+    if (S.ersetze) { const alt = S.ersetze; ersetze(alt, t); S.ersetze = null; S.film = t.id; history.replaceState({ s: "film", film: t.id }, ""); schliesse(); ladeFilm(t.id); return; }
     if (da?.an && !da.gesehen) { b.classList.remove("da"); entferne(t.id); } else { trageEin(t); b.classList.add("da", "frisch"); }
     b.setAttribute("aria-pressed", b.classList.contains("da"));
   },
   hand: (b) => { const titel = $("#suche").value.trim().slice(0, 120); if (!titel) return; trageEin({ id: `hand-${Date.now().toString(36)}`, art: b.dataset.art, titel, jahr: null, poster: null, min: null }); schliesse(); melde(`${titel} ist auf der Liste`); },
+  zuordnen: () => { const t = D.titelVon(z(), S.film); oeffneBlatt("neu"); S.ersetze = t.id; $("#suche").value = t.titel; suche(t.titel); },
   dienst: (b) => { const id = Number(b.dataset.id), an = D.wert(z(), "dienste") || []; A.aendere((s) => s("dienste", an.includes(id) ? an.filter((x) => x !== id) : [...an, id])); b.classList.toggle("an"); b.setAttribute("aria-pressed", b.classList.contains("an")); },
   platz: async (b) => { if (!confirm(`${name(A.andere())} verliert den Zugang, bis der Code neu eingegeben wird. Platz freigeben?`)) return; b.disabled = true; try { await A.gibPlatzFrei(); blatt.innerHTML = BLAETTER.wir(); if (T.bereit()) zeigeDienste(); } catch { b.disabled = false; melde("Keine Verbindung"); } },
   teilen: async () => {
@@ -431,7 +453,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("input", (e) => {
   const i = e.target;
   if (i.id === "stelle") { S.schiebt = true; i.style.setProperty("--p", `${i.value / i.max * 100}%`); $("output", seite).textContent = uhr(Number(i.value)); }
-  if (i.id === "suche") { clearTimeout(suchUhr); suchNr++; suchUhr = setTimeout(() => S.blatt === "neu" && suche(i.value.trim()), 250); }
+  if (i.id === "suche") { clearTimeout(suchUhr); suchNr++; suchUhr = setTimeout(() => S.blatt === "neu" && suche(i.value.trim()), T.bereit() ? 250 : 450); }
 });
 document.addEventListener("change", async (e) => {
   const i = e.target;
@@ -439,7 +461,7 @@ document.addEventListener("change", async (e) => {
   if (i.id === "gesehenam" && i.value) A.aendere((s) => s(`t/${S.film}/gesehen`, i.value > heuteTag() ? heuteTag() : i.value));
   if (i.id === "tmdb" && i.value.trim()) {
     const w = i.value.trim(), ort = $(".fehler", blatt); T.nutze(w); ort.textContent = "Prüfe …";
-    try { await T.pruefe(); A.aendere((s) => s("tmdb", w)); S.details.clear(); if (S.blatt === "wir") { blatt.innerHTML = BLAETTER.wir(); zeigeDienste(); } melde("Schlüssel gespeichert"); } catch (f) { T.nutze(D.wert(z(), "tmdb")); ort.textContent = f.art === "schluessel" ? "Dieser Schlüssel stimmt nicht." : "Keine Verbindung zu TMDB."; }
+    try { await T.pruefe(); A.aendere((s) => s("tmdb", w)); S.details.clear(); if (S.blatt === "wir") { blatt.innerHTML = BLAETTER.wir(); zeigeDienste(); } melde("Schlüssel gespeichert"); S.versucht.clear(); fuelleNach(); } catch (f) { T.nutze(D.wert(z(), "tmdb")); ort.textContent = f.art === "schluessel" ? "Dieser Schlüssel stimmt nicht." : "Keine Verbindung zu TMDB."; }
   }
 });
 
@@ -482,7 +504,7 @@ function los() {
   T.nutze(D.wert(z(), "tmdb"));
   S.rollen = {};
   geh("heute");
-  A.gleicheAb();
+  A.gleicheAb().then(fuelleNach);
 }
 history.replaceState(null, "");
 if (A.L.raum) los(); else geh("einrichten");

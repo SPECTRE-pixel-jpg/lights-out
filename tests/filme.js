@@ -25,3 +25,16 @@ export function tmdb(url) {
   if (w[2] === "season") return [200, { episodes: Array.from({ length: w[3] === "1" ? 13 : 4 }, (_, i) => ({ name: ["Planet of Peril", "Tunnel of Terror", "Captured by Shark Men", "Battling the Sea Beast", "The Destroying Ray"][i] || `Kapitel ${i + 1}` })) }];
   return [200, { ...kurz(f), media_type: undefined, runtime: f[4], episode_run_time: [f[4]], overview: f[6], genres: [{ name: "Abenteuer" }], seasons: [{ season_number: 0, episode_count: 2 }, { season_number: 1, episode_count: 13 }, { season_number: 2, episode_count: 4 }], credits: { cast: f[7].map((n) => ({ name: n, character: "Rolle", profile_path: null })) }, "watch/providers": { results: { DE: { flatrate: f[0] % 2 ? DIENSTE.slice(0, 2) : [] } } }, release_dates: { results: [{ iso_3166_1: "DE", release_dates: [{ certification: "12" }] }] }, content_ratings: { results: [] } }];
 }
+// Nachbau von Wikidata, Wikipedia und TVmaze mit einem Film und einer Serie; fb.ohneFilme = Wikidata bremst
+export function frei(url, fb) {
+  const w = url.searchParams, a = w.get("action"), p = (v) => [{ rank: "normal", mainsnak: { datavalue: { value: v } } }], l = (v) => ({ de: { value: v } });
+  if (url.hostname.includes("tvmaze")) {
+    const s = { id: 525, name: "Gilmore Girls", premiered: "2000-10-05", averageRuntime: 60, weight: 99, externals: {}, image: { original: "https://static.tvmaze.com/x/1.jpg" } };
+    if (url.pathname.includes("search")) return [200, "gilmore girls".includes(w.get("q").toLowerCase()) ? [{ show: s }] : []];
+    return [200, { ...s, _embedded: { cast: [{ person: { name: "Lauren Graham" }, character: { name: "Lorelai" } }], episodes: [1, 1, 2].map((n, i) => ({ season: n, type: "regular", name: `Folge ${i}` })) } }];
+  }
+  if (url.hostname.includes("wikipedia")) return [200, { query: { pages: [w.get("prop") === "extracts" ? { extract: "Ein Film." } : { title: "Iron Man 3", original: { source: "https://upload.wikimedia.org/x/i.jpg?utm=1", width: 260, height: 385 } }] } }];
+  if (fb.ohneFilme) return [429, {}];
+  if (a === "query") return [200, { query: { search: /iron|P4947=68721/i.test(w.get("srsearch")) ? [{ title: "Q1" }] : [] } }];
+  return [200, { entities: { Q1: { labels: l("Iron Man 3"), sitelinks: { enwiki: { title: "Iron Man 3" }, dewiki: { title: "Iron Man 3" } }, claims: { P4947: p("68721"), P577: p({ time: "+2013-04-12T00:00:00Z" }), P2047: p({ amount: "+130", unit: "http://www.wikidata.org/entity/Q7727" }), P161: p({ id: "Q2" }) } }, Q2: { labels: l("Robert Downey Jr.") } } }];
+}

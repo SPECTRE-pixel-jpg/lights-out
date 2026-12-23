@@ -1,5 +1,5 @@
-const VERSION = "lightsout-v-9ee1f44f445d";
-const DATEIEN = ["./","./index.html","./stil.css","./app.js","./daten.js","./krypto.js","./wolke.js","./abgleich.js","./tmdb.js","./konfig.js","./manifest.webmanifest","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png"];
+const VERSION = "lightsout-v-3f4f282f0737";
+const DATEIEN = ["./","./index.html","./stil.css","./app.js","./daten.js","./krypto.js","./wolke.js","./abgleich.js","./tmdb.js","./frei.js","./quelle.js","./konfig.js","./manifest.webmanifest","./icons/icon-180.png","./icons/icon-192.png","./icons/icon-512.png"];
 // Offline-Speicher von Lights Out (wird von build.js mit VERSION und DATEIEN gefüllt)
 const BILDER = "lightsout-bilder";
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(DATEIEN.map((d) => new Request(d, { cache: "reload" })))).then(() => self.skipWaiting())));
@@ -8,7 +8,7 @@ self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((n) => P
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
-  if (url.hostname === "image.tmdb.org") { e.respondWith(bild(e.request)); return; }
+  if (["image.tmdb.org", "upload.wikimedia.org", "static.tvmaze.com"].includes(url.hostname)) { e.respondWith(bild(e.request)); return; }
   if (url.origin !== self.location.origin) return;
   e.respondWith(caches.open(VERSION).then((c) => c.match(e.request.mode === "navigate" ? "./index.html" : e.request, { ignoreSearch: true })).then((t) => t || fetch(e.request)));
 });

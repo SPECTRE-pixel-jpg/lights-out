@@ -6,7 +6,7 @@ self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((n) => P
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
-  if (url.hostname === "image.tmdb.org") { e.respondWith(bild(e.request)); return; }
+  if (["image.tmdb.org", "upload.wikimedia.org", "static.tvmaze.com"].includes(url.hostname)) { e.respondWith(bild(e.request)); return; }
   if (url.origin !== self.location.origin) return;
   e.respondWith(caches.open(VERSION).then((c) => c.match(e.request.mode === "navigate" ? "./index.html" : e.request, { ignoreSearch: true })).then((t) => t || fetch(e.request)));
 });
