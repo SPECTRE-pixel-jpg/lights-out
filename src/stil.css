@@ -246,11 +246,16 @@ button.urteil b.offen{color:var(--akzent)}
 .zwei .ja{background:var(--akzent);color:var(--aufakzent)}
 .treffer{position:relative;flex:1;min-height:0;padding:calc(var(--oben) + 74px) 22px calc(var(--unten) + 24px);display:flex;flex-direction:column;text-align:center}
 .treffer .t.riesig{--g:clamp(44px,16vw,66px)}
-.hand{flex:1;min-height:0;position:relative;--r:18px}
-.hand button{position:absolute;width:min(63%,calc((100dvh - 440px)*.6));left:50%;top:50%;border-radius:18px;box-shadow:0 20px 46px #0009;transform:translate(-50%,-50%) rotate(var(--w)) translate(var(--x),var(--y));animation:geben .9s cubic-bezier(.2,1.25,.35,1) backwards;animation-delay:calc(var(--i)*.13s + .1s)}
+.hand{flex:1;min-height:0;position:relative;isolation:isolate;container-type:size;--r:18px}
+.hand button{position:absolute;width:min(58cqw,calc((100cqh - 66px)/1.65));left:50%;top:50%;border-radius:18px;box-shadow:0 20px 46px #0009;transform:translate(-50%,-50%) rotate(var(--w)) translate(var(--x),var(--y));animation:geben .9s cubic-bezier(.2,1.25,.35,1) backwards;animation-delay:calc(var(--i)*.13s + .1s)}
 @keyframes geben{from{transform:translate(-50%,120%) rotate(30deg)}}
-.hand.viele{overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-content:start;margin:22px 0;--r:12px;scrollbar-width:none}
-.hand.viele button{position:static;width:auto;transform:none;box-shadow:none;animation:auf .5s var(--feder) backwards;animation-delay:calc(var(--i)*40ms)}
+.hand button{touch-action:none;transition:transform .5s var(--feder),translate .5s var(--feder),opacity .25s;will-change:transform}
+.hand button.zieht{transition:none}
+.hand button.fliegt{transition:transform .24s ease-out,translate .24s ease-out}
+.hand button.fern{opacity:0;pointer-events:none}
+.oberster{position:relative;z-index:1;padding:0 10px 16px}
+.oberster .t{--g:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.14em}
+.oberster .leise{margin-top:3px}
 .warten{position:relative;margin:auto;width:100%;max-width:280px}
 .warten svg{display:block;width:150px;margin:0 auto 30px}
 .atmet{animation:atmet 3.2s ease-in-out infinite alternate}

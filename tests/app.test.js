@@ -195,6 +195,14 @@ test("Nach den Treffern weiterwischen oder von vorne, beide Handys gehen mit", a
   await Promise.all([alle(a, 10, () => 1), alle(b, 10, (i) => i < 2)]); for (const p of [a, b]) await p.getByText("2 Treffer").waitFor(); await bild(a, "30-treffer");
   await a.getByText("Weiter wischen, noch 5").click(); await b.waitForSelector(".karte"); assert.equal(await a.locator(".unter .t").textContent(), await b.locator(".unter .t").textContent());
   await Promise.all([alle(a, 5, () => 1), alle(b, 5, (i) => i === 4)]); for (const p of [a, b]) await p.getByText("3 Treffer").waitFor(); assert.equal(await a.locator('[data-tu="weiter"]').count(), 0);
+  // Stapel durchwischen: oberste Karte geht nach hinten, nach drei Zügen ist alles wie am Anfang
+  const oben = () => a.locator(".oberster .t").textContent(), folge = () => a.evaluate(() => [...document.querySelectorAll(".hand button")].sort((x, y) => y.style.zIndex - x.style.zIndex).map((x) => x.dataset.id)); await a.waitForTimeout(1200); await bild(a, "40-stapel");
+  const wisch = async (dx, los = true) => { const k = await a.locator(".hand").boundingBox(), x = k.x + k.width / 2, y = k.y + k.height / 2; await a.mouse.move(x, y); await a.mouse.down(); await a.mouse.move(x + dx, y + 5, { steps: 6 }); if (los) await a.mouse.up(); };
+  const anfang = await folge(), titel = [await oben()]; assert.equal(anfang.length, 3);
+  await wisch(30); await a.waitForTimeout(700); assert.deepEqual(await folge(), anfang, "kurzes Ziehen federt zurück"); assert.equal(await a.locator(".hand").count(), 1, "Ziehen öffnet keinen Film");
+  for (const dx of [160, -160]) { await wisch(dx); await a.waitForTimeout(800); titel.push(await oben()); } assert.equal(new Set(titel).size, 3); assert.deepEqual(await folge(), [anfang[2], anfang[0], anfang[1]]);
+  await wisch(130, false); await a.waitForTimeout(300); await bild(a, "41-stapel-ziehen"); await a.mouse.up(); await a.waitForTimeout(800); assert.deepEqual(await folge(), anfang); await a.keyboard.press("ArrowRight"); await a.waitForTimeout(800); assert.equal(await oben(), titel[1]);
+  assert.equal(await a.evaluate(() => [...document.querySelectorAll(".hand button")].every((x) => !x.style.translate)), true);
   await Promise.all([tu(a, "vorne"), tu(b, "vorne")]); await a.waitForSelector(".karte"); await b.waitForSelector(".karte"); await a.waitForTimeout(3000); assert.equal(await a.locator(".unter .t").textContent(), await b.locator(".unter .t").textContent()); assert.deepEqual([...a.fehler, ...b.fehler], []);
 });
 test("Heute Abend: wählen, beim anderen sehen, wegnehmen, nach dem Schauen weg", async () => {

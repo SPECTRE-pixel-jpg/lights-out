@@ -123,10 +123,11 @@ const SEITEN = {
     const er = esc(name(A.andere())) || "Zu zweit";
     if (r.alleFertig) {
       S.gezeigt = r.id;
-      const t = r.alleTreffer.map((id) => D.titelVon(z(), id)).filter((x) => x?.an), k = t.length, viele = k > 5, rest = D.restVon(z(), r).length;
-      return `<div class="seite spiel">${k ? `<div class="licht">${plakat(t[k - 1], 185)}</div>` : ""}<div class="treffer"><h1 class="t riesig">${k ? mehrzahl(k, "Treffer", "Treffer") : "Kein Treffer"}</h1>
-      <div class="hand ${viele ? "viele" : ""}">${t.map((x, i) => { const o = i - (k - 1) / 2; return `<button data-tu="film" data-id="${x.id}" style="--w:${o * 9}deg;--x:${o * 40}px;--y:${Math.abs(o) * 13}px;--i:${i}">${plakat(x, 342)}</button>`; }).join("") || `<div class="leer">${KEGEL_KLEIN}</div>`}</div>
-      <div>${rest ? `<button class="gross" data-tu="weiter">Weiter wischen, noch ${rest}</button><button class="gross still" data-tu="vorne">Von vorne</button>` : '<button class="gross" data-tu="vorne">Von vorne</button><button class="gross still" data-tu="zurueck">Fertig</button>'}</div></div></div><div class="fest links">${zu}</div>`;
+      if (S.stapel?.id !== r.id) S.stapel = { id: r.id, ids: [...r.alleTreffer].reverse() };
+      const t = S.stapel.ids.map((id) => D.titelVon(z(), id)).filter((x) => x?.an), k = t.length, rest = D.restVon(z(), r).length;
+      return `<div class="seite spiel">${k ? `<div class="licht">${plakat(t[0], 185)}</div>` : ""}<div class="treffer"><h1 class="t riesig">${k ? mehrzahl(k, "Treffer", "Treffer") : "Kein Treffer"}</h1>
+      <div class="hand">${t.map((x, i) => `<button data-tu="film" data-id="${x.id}" class="${i >= 5 ? "fern" : ""}" style="${platz(i, k)};--i:${Math.max(0, Math.min(k, 5) - 1 - i)}">${plakat(x, 342)}</button>`).join("") || `<div class="leer">${KEGEL_KLEIN}</div>`}</div>
+      ${k ? `<div class="oberster">${oberster(t[0])}</div>` : ""}<div>${rest ? `<button class="gross" data-tu="weiter">Weiter wischen, noch ${rest}</button><button class="gross still" data-tu="vorne">Von vorne</button>` : '<button class="gross" data-tu="vorne">Von vorne</button><button class="gross still" data-tu="zurueck">Fertig</button>'}</div></div></div><div class="fest links">${zu}</div>`;
     }
     const balken = `<div class="fortschritt"><span>${esc(name(A.ich()))}<span class="balken"><i id="ichbalken" style="width:${r.meine.length / r.n * 100}%"></i></span></span><span>${er}<span class="balken"><i id="ihrbalken" style="width:${r.ihre.length / r.n * 100}%"></i></span></span></div>`;
     if (r.ichFertig) return `<div class="seite spiel"><div class="licht atmet">${plakat(D.titelVon(z(), r.ids.at(-1)), 185)}</div><div class="oben">${zu}${balken}</div><div class="warten auf">${KEGEL_KLEIN}<h1 class="t" style="text-align:center">Warten auf ${er}</h1></div></div>`;
@@ -148,6 +149,9 @@ function statistikTeil() {
   <div class="tafel" style="--i:4"><h2>Im Schnitt</h2>${zeile(A.ich(), s.ich)}${A.andere() ? zeile(A.andere(), s.andere) : ""}</div>
   ${s.beste.length ? `<div style="--i:5"><h2 class="monat">Am besten bewertet</h2><div class="beste">${s.beste.map((t) => `<button data-tu="film" data-id="${t.id}">${plakat(t, 342)}<span class="note zahl"><i class="stern"></i>${punkte(t.note)}</span></button>`).join("")}</div></div>` : ""}`;
 }
+// Platz im Trefferfächer: 0 liegt oben, höchstens fünf Karten sind zu sehen
+function platz(i, k) { const m = Math.min(k, 5), o = m - 1 - Math.min(i, m - 1) - (m - 1) / 2; const [w, x, y] = m > 3 ? [6, 26, 8] : [9, 40, 13]; return `--w:${o * w}deg;--x:${o * x}px;--y:${Math.abs(o) * y}px;z-index:${k - i}`; }
+const oberster = (t) => `<div class="t">${esc(t.titel)}</div><div class="leise zahl">${eckdaten(t)}</div>`;
 const filmTeil = (t) => `<div class="schieber" style="--i:3"><div class="zeile"><span>Aufgehört bei</span><span class="leise zahl">${t.min ? uhr(t.min) : ""}</span></div><output class="zahl">${uhr(t.stand)}</output><input type="range" id="stelle" min="0" max="${t.min || 240}" value="${t.stand}" style="--p:${t.stand / (t.min || 240) * 100}%" aria-label="Aufgehört bei Minute"></div><button class="gross" data-tu="gesehen" style="--i:4">${zeichen("ok")}Gesehen</button>${abendKnopf(t)}`;
 const abendKnopf = (t) => { const an = D.abendVon(z())?.id === t.id; return `<button class="gross still abendknopf ${an ? "an" : ""}" data-tu="abend" aria-pressed="${an}" style="--i:4">${zeichen(an ? "ok" : "mond")}Heute Abend</button>`; };
 function serienTeil(t) {
@@ -306,7 +310,7 @@ function zeichne(still) {
     seite.querySelectorAll(".quer").forEach((q, i) => { q.scrollLeft = quer[i] || 0; });
   }
   zeigeLeiste();
-  if (S.seite === "wischen") ziehbar();
+  if (S.seite === "wischen") { ziehbar(); stapelZiehbar(); }
 }
 function geh(s, { still, rolle } = {}) {
   wischAb();
@@ -507,6 +511,52 @@ function ziehbar() {
   o.onpointerup = los; o.onpointercancel = los;
 }
 
+// Treffer durchwischen: die oberste Karte fliegt zur Seite und schiebt sich unter den Stapel
+const stapelKarten = () => S.stapel.ids.map((id) => $(`.hand [data-id="${id}"]`, seite)).filter(Boolean);
+function legeUnter(rechts) {
+  const l = stapelKarten(), o = l[0];
+  if (l.length < 2 || S.fliegt) return;
+  S.fliegt = true;
+  S.stapel.ids = [...S.stapel.ids.filter((i) => i !== o.dataset.id), o.dataset.id];
+  o.classList.remove("zieht"); o.classList.add("fliegt");
+  o.style.translate = `${rechts ? 118 : -118}% 14px`; o.style.setProperty("--w", `${rechts ? 16 : -16}deg`);
+  const lege = (b, i) => { for (const w of platz(i, l.length).split(";")) { const [k, v] = w.split(":"); b.style.setProperty(k, v); } b.classList.toggle("fern", i >= 5); };
+  l.slice(1).forEach((b, i) => { lege(b, i); if (i === 0) b.style.zIndex = l.length - 1; });
+  const t = D.titelVon(z(), l[1].dataset.id);
+  $(".oberster", seite).innerHTML = oberster(t); $(".licht", seite).innerHTML = plakat(t, 185);
+  setTimeout(() => {
+    S.fliegt = false;
+    if (!o.isConnected) return;
+    o.classList.remove("fliegt"); l.slice(1).forEach(lege); lege(o, l.length - 1); o.style.translate = "";
+  }, ruhig() ? 0 : 230);
+}
+function stapelZiehbar() {
+  const h = $(".hand", seite);
+  if (!h || h.children.length < 2) return;
+  let zug = null;
+  const kx = feder((w) => { if (zug?.o) { zug.o.style.translate = `${w}px ${zug.y}px`; zug.o.style.setProperty("--w", `${zug.w + w / 16}deg`); } }, .3);
+  h.onpointerdown = (e) => { const o = e.target.closest("button"); if (e.isPrimary && !e.button && o && !S.fliegt) zug = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, d: 0, y: 0 }; };
+  h.onpointermove = (e) => {
+    if (e.pointerId !== zug?.id) return;
+    zug.d = e.clientX - zug.x0; zug.y = (e.clientY - zug.y0) * .35;
+    if (!zug.o) {
+      if (Math.abs(zug.d) < 8) return;
+      zug.o = stapelKarten()[0]; zug.w = parseFloat(zug.o.style.getPropertyValue("--w")) || 0;
+      zug.o.classList.add("zieht"); h.setPointerCapture(e.pointerId); kx.setz(0);
+    }
+    kx.zu(zug.d, 1500, 66);
+  };
+  h.onpointerup = h.onpointercancel = (e) => {
+    if (e.pointerId !== zug?.id) return;
+    const { o, d, w, t0 } = zug;
+    kx.halt(); zug = null;
+    if (!o) return;
+    zugFertig(); o.classList.remove("zieht");
+    if (e.type === "pointerup" && (Math.abs(d) > 80 || (Math.abs(d) > 30 && Math.abs(d) / Math.max(1, e.timeStamp - t0) > .6))) legeUnter(d > 0);
+    else { o.style.translate = ""; o.style.setProperty("--w", `${w}deg`); }
+  };
+}
+
 // ---------- Zufall ----------
 function drehe() {
   const a = auswahl(), b = $(".band", seite), u = $(".unter", seite), tr = $(".trommel", seite), kn = seite.querySelectorAll(".fuss button");
@@ -690,7 +740,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "code") $('[data-tu="ein-bei"]').click();
   if (e.key === "Enter" && e.target.id === "suche") e.target.blur();
   if (e.target.id === "sterne") { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); setzeNote(S.urteil.n + d); } if (e.key === "Enter" && S.urteil.n) TU.note(); }
-  if (S.seite === "wischen" && !S.blatt && (e.key === "ArrowLeft" || e.key === "ArrowRight")) urteile(e.key === "ArrowRight");
+  if (S.seite === "wischen" && !S.blatt && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { if ($(".hand button", seite)) legeUnter(e.key === "ArrowRight"); else urteile(e.key === "ArrowRight"); }
 });
 document.addEventListener("input", (e) => {
   const i = e.target;
