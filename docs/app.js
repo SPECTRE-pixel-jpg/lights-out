@@ -84,7 +84,7 @@ const SEITEN = {
     const spiel = offen && r.ihre.length ? `<span class="wartet">${esc(name(A.andere()))} wischt schon</span>` : r?.alleFertig && S.gezeigt !== r.id ? `<span class="wartet">${mehrzahl(r.treffer.length, "Treffer", "Treffer")}</span>` : `<span class="leise">${offen ? "Weiter wischen" : "Zu zweit"}</span>`;
     return `<div class="seite start">${wand.length ? `<div class="wand" aria-hidden="true">${wand.map((t) => plakat(t, 342)).join("")}</div><div class="dunkel"></div>` : KEGEL}
     <button class="wir glas" data-tu="blatt" data-b="wir" aria-label="Wir zwei und Einstellungen"><i>${esc([...name(A.ich())][0]?.toUpperCase())}</i>${A.andere() ? `<i>${esc([...name(A.andere())][0]?.toUpperCase())}</i>` : `<i class="leer">+</i>`}</button>
-    <div class="karten auf"><button class="glas" data-tu="wischen" style="--i:0"><span class="t">Wischen</span>${spiel}<span class="mini faecher">${nimm(0, 1)}</span></button>
+    <div class="karten auf"><button class="glas" data-tu="wischen" style="--i:0"><span class="t">Tinder</span>${spiel}<span class="mini faecher">${nimm(0, 1)}</span></button>
     <button class="glas" data-tu="zufall" style="--i:1"><span class="t">Zufall</span><span class="leise">${l.length ? `Einer aus ${l.length}` : "Noch leer"}</span><span class="mini rolle">${nimm(2, 3, 4, 5)}</span></button>
     <button class="glas" data-tu="tab" data-s="liste" style="--i:2"><span class="t">Stöbern</span><span class="leise">Eure Liste</span><span class="mini reihe">${nimm(6, 7, 8)}</span></button></div></div>`;
   },
@@ -500,6 +500,7 @@ const BLAETTER = {
 };
 function oeffneBlatt(b) {
   S.blatt = b; S.fokus = document.activeElement;
+  meldung.classList.remove("an");   // ein alter Hinweis läge sonst über dem Blatt und finge Berührungen ab
   blatt.innerHTML = BLAETTER[b]();
   blatt.classList.toggle("hoch", b === "neu"); blatt.classList.add("offen"); blatt.inert = false; blatt.scrollTop = 0;
   schleier.classList.add("an");

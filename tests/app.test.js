@@ -79,7 +79,7 @@ test("Serie: Folgen abhaken über Staffeln", async () => {
   assert.deepEqual(a.fehler, []);
 });
 test("Wischrunde zu zweit mit Treffern, live auf beiden Handys", async () => {
-  const { a, b } = await paar(); await fuelle(a, 5); await tu(a, "tab", '[data-s="heute"]'); await bild(a, "10-heute"); await abgleich(b);
+  const { a, b } = await paar(); await fuelle(a, 5); await tu(a, "tab", '[data-s="heute"]'); await bild(a, "10-heute"); assert.equal(await a.locator('[data-tu="wischen"] .t').textContent(), "Tinder"); await abgleich(b);
   await tu(a, "wischen"); await bild(a, "11-runde"); await tu(a, "runde"); await a.waitForSelector(".karte"); await abgleich(a); await abgleich(b);
   await tu(b, "wischen"); await b.waitForSelector(".karte");
   assert.equal(await a.locator(".unter .t").textContent(), await b.locator(".unter .t").textContent());
